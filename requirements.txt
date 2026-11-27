@@ -1,0 +1,7 @@
+# Python 3.11 (PySpark/PyTorch/ONNX ổn định hơn trên 3.11; numpy 2.5 đã bỏ 3.11 nên dùng 2.4).
+# Tạo venv: uv venv --python 3.11 && uv pip install -r requirements.txt
+requests==2.34.2
+pandas==3.0.6
+numpy==2.4.6
+pyarrow==26.0.1
+python-dotenv==1.2.4

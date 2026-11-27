@@ -1,0 +1,30 @@
+# Môi trường
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Dữ liệu và model lớn (không đưa vào git, xem docs/PLAN.md mục 11)
+data/
+models/**/checkpoints/
+*.parquet
+*.onnx
+*.safetensors
+*.bin
+mlruns/
+logs/
+
+# Docker volumes, Spark
+volumes/
+spark-warehouse/
+checkpoint*/
+
+# Hệ điều hành / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
