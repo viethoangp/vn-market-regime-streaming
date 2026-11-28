@@ -63,6 +63,10 @@ class Blocked(RuntimeError):
     """Trang trả về nhưng không parse được bài nào: có thể bị chặn hoặc đổi giao diện. Dừng, không đánh dấu xong."""
 
 
+class NotFound(RuntimeError):
+    """HTTP 404/410: trang không còn. Không thử lại."""
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Fetcher:
@@ -72,16 +76,22 @@ class Fetcher:
         self.n_requests = 0
 
     def get(self, url: str) -> str:
+        return self.fetch(url).text
+
+    def fetch(self, url: str) -> requests.Response:
         for attempt in range(1, NEWS_MAX_RETRIES + 1):
             try:
                 r = self.s.get(url, timeout=30)
                 self.n_requests += 1
+                if r.status_code in (404, 410):
+                    time.sleep(NEWS_SLEEP_SECONDS)
+                    raise NotFound(f"HTTP {r.status_code}: {url}")
                 if r.status_code in (429, 503):
                     raise requests.HTTPError(f"HTTP {r.status_code}")
                 r.raise_for_status()
                 r.encoding = "utf-8"
                 time.sleep(NEWS_SLEEP_SECONDS)
-                return r.text
+                return r
             except requests.RequestException as e:
                 wait = NEWS_SLEEP_SECONDS * 4 ** attempt
                 log.warning("Lỗi tải %s (lần %d/%d): %s, nghỉ %.0fs", url, attempt, NEWS_MAX_RETRIES, e, wait)
