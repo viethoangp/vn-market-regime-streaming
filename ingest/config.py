@@ -21,6 +21,10 @@ LOG_DIR = _path("LOG_DIR", "logs")
 SLEEP_SECONDS = float(os.getenv("VCI_SLEEP_SECONDS", "1.0"))
 MAX_RETRIES = int(os.getenv("VCI_MAX_RETRIES", "3"))
 
+NEWS_SLEEP_SECONDS = float(os.getenv("NEWS_SLEEP_SECONDS", "1.5"))
+NEWS_MAX_RETRIES = int(os.getenv("NEWS_MAX_RETRIES", "4"))
+NEWS_USER_AGENT = os.getenv("NEWS_USER_AGENT", "Mozilla/5.0 (X11; Linux x86_64) research-crawler")
+
 START_DATE = "2021-01-01"
 INDEX_CODES = ["VNINDEX", "VN30"]
 MARKET_TZ = "Asia/Ho_Chi_Minh"
