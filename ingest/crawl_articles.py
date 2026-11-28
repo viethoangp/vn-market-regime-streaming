@@ -150,8 +150,9 @@ def save_article_html(source: str, listing: dict, html: str) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = d / f"{listing['url_hash']}__{stamp}.html.gz"
     tmp = path.with_suffix(".tmp")
-    with gzip.open(tmp, "wt", encoding="utf-8") as f:
-        f.write(html)
+    # Ghi tên "<...>.html" vào header gzip, để công cụ giải nén (7-Zip) không lấy tên file tạm.
+    with tmp.open("wb") as raw, gzip.GzipFile(filename=path.name[:-3], mode="wb", fileobj=raw) as gz:
+        gz.write(html.encode("utf-8"))
     tmp.replace(path)
     return str(path.relative_to(NEWS_DIR))
 
