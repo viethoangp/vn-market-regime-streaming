@@ -6,7 +6,8 @@ Lưu trữ (append-only, không ghi đè, không xóa):
 - data/raw/news/article_html/<source>/<YYYY-MM>/<url_hash>__<UTCstamp>.html.gz   HTML gốc của trang bài
 - data/raw/news/article/<source>.jsonl     mỗi dòng một bài đã xử lý (kể cả bài 404), có parser_version
 
-Vì giữ HTML gốc, khi sửa parser chỉ cần parse lại từ file, không phải crawl lại.
+Vì giữ HTML gốc, khi sửa parser chỉ cần parse lại từ file, không phải crawl lại (ingest/reparse_articles.py).
+Một bài có thể có nhiều dòng (mỗi lần parse lại thêm một dòng); đọc bằng load_articles() để lấy bản mới nhất.
 
 Chạy tiếp được: bài nào đã có trong article/<source>.jsonl thì bỏ qua. Lỗi mạng tạm thời thì không ghi gì,
 lần chạy sau thử lại. Mặc định tải bài mới trước.
@@ -30,7 +31,9 @@ from ingest.crawl_news import NEWS_DIR, TZ, Blocked, Fetcher, NotFound, now_iso
 
 log = logging.getLogger("crawl_articles")
 
-PARSER_VERSION = 1
+# v2: VnExpress thêm div.fck_detail (giao diện cũ), bài interactive (og:title, p.text_content),
+#     đoạn ngắn duy nhất là tác giả; CafeF bài ảnh lấy chữ từ chú thích ảnh, tiêu đề dự phòng og:title.
+PARSER_VERSION = 2
 MAX_CONSECUTIVE_ERRORS = 20      # lỗi mạng liên tiếp: có thể mất mạng hoặc bị chặn, dừng hẳn
 MAX_CONSECUTIVE_UNPARSED = 20    # trang tải được nhưng không có tiêu đề liên tiếp: có thể bị chặn hoặc đổi giao diện
 
@@ -66,11 +69,13 @@ def parse_cafef_article(html: str) -> dict:
     body = None
     content = soup.select_one("div.detail-content")
     if content:
+        # Bài ảnh (v2): nội dung nằm trong chú thích ảnh; dùng khi không có đoạn văn thường.
+        captions = [t for c in content.select("figcaption") if (t := c.get_text(" ", strip=True))]
         for junk in content.select("div.tindnd, figure, figcaption, .link-content-footer, .sda_middle, script, style"):
             junk.decompose()
-        body = "\n".join(_text_blocks(content, "p, h2, h3, h4, li")) or None
+        body = "\n".join(_text_blocks(content, "p, h2, h3, h4, li")) or "\n".join(captions) or None
     return {
-        "title": h1.get_text(" ", strip=True) if h1 else None,
+        "title": h1.get_text(" ", strip=True) if h1 else _meta(soup, "og:title"),
         "sapo": sapo.get_text(" ", strip=True) if sapo else None,
         "body": body,
         "published_at": datetime.fromisoformat(pub).replace(tzinfo=TZ).isoformat() if pub else None,
@@ -89,15 +94,22 @@ def parse_vnexpress_article(html: str) -> dict:
     sapo = soup.select_one("p.description")
     pub, upd = _meta(soup, "its_publication"), _meta(soup, "article_updatetime")
     body, author = None, None
-    content = soup.select_one("article.fck_detail")
+    # v1 chỉ tìm article.fck_detail; giao diện cũ (phần lớn bài 2021) dùng div.fck_detail.
+    content = soup.select_one("article.fck_detail") or soup.select_one(".fck_detail")
     if content:
-        paras = content.select("p.Normal")
+        paras = content.select("p.Normal") or [p for p in content.select("p")
+                                                if not p.find_parent("figure") and "description" not in (p.get("class") or [])]
         # Tên tác giả nằm ở đoạn cuối, căn phải.
         if paras and "right" in (paras[-1].get("style") or "") and len(paras[-1].get_text(strip=True)) < 80:
             author = paras.pop().get_text(" ", strip=True)
-        body = "\n".join(t for p in paras if (t := p.get_text(" ", strip=True))) or None
+        texts = [t for p in paras if (t := p.get_text(" ", strip=True))]
+        if len(texts) == 1 and len(texts[0]) < 80:  # chỉ có tên tác giả / dòng ghi nguồn, không có thân bài
+            author, texts = author or texts[0], []
+        body = "\n".join(texts) or None
+    if not body:  # bài interactive (v2): không có h1, thân bài trong p.text_content
+        body = "\n".join(t for p in soup.select("p.text_content") if (t := p.get_text(" ", strip=True))) or None
     return {
-        "title": h1.get_text(" ", strip=True) if h1 else None,
+        "title": h1.get_text(" ", strip=True) if h1 else _meta(soup, "og:title"),
         "sapo": sapo.get_text(" ", strip=True) if sapo else None,
         "body": body,
         "published_at": datetime.fromtimestamp(int(pub), TZ).isoformat() if pub and pub.isdigit() else None,
@@ -155,6 +167,21 @@ def save_article_html(source: str, listing: dict, html: str) -> str:
         gz.write(html.encode("utf-8"))
     tmp.replace(path)
     return str(path.relative_to(NEWS_DIR))
+
+
+def load_articles(source: str) -> dict[str, dict]:
+    """Bản ghi mới nhất của mỗi bài (theo url_hash): parser_version cao nhất, cùng phiên bản thì lấy dòng sau."""
+    out: dict[str, dict] = {}
+    with (NEWS_DIR / "article" / f"{source}.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            old = out.get(r["url_hash"])
+            if old is None or r.get("parser_version", 1) >= old.get("parser_version", 1):
+                out[r["url_hash"]] = r
+    return out
 
 
 def load_listing(source: str) -> list[dict]:
