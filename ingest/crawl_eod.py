@@ -1,5 +1,8 @@
 """Crawl giá EOD (VN100 theo stock_list.csv + VNINDEX, VN30) từ 01/2021 đến phiên đã chốt gần nhất.
 
+Chỉ số (VNINDEX, VN30) lấy từ INDEX_START_DATE (10/2019): phần trước 2021 chỉ dùng làm quá khứ để tính
+ngưỡng nhãn regime và feature cửa sổ dài, không dùng làm mẫu train.
+
 Vì sao crawl lại toàn bộ lịch sử thay vì chỉ nối thêm từ 01/10/2026:
 API trả giá *điều chỉnh*. Khi một mã chia cổ tức hoặc phát hành thêm sau 09/2026, toàn bộ giá quá khứ của mã đó
 bị điều chỉnh lại. Nối bản mới vào bản cũ sẽ tạo bước nhảy giả ở ranh giới. Mỗi mã chỉ tốn một lần gọi API,
@@ -19,8 +22,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from ingest import vci
-from ingest.config import (INDEX_CODES, LOG_DIR, MARKET_TZ, RAW_DIR, REFERENCE_DIR, SESSION_CLOSE,
-                           START_DATE)
+from ingest.config import (INDEX_CODES, INDEX_START_DATE, LOG_DIR, MARKET_TZ, RAW_DIR, REFERENCE_DIR,
+                           SESSION_CLOSE, START_DATE)
 
 OUT_DIR = RAW_DIR / "eod"
 OLD_DIR = REFERENCE_DIR / "vn_stock_portfolio" / "prices_raw"
@@ -66,11 +69,18 @@ def save(df: pd.DataFrame, symbol: str) -> None:
     tmp.replace(path)  # ghi nguyên tử: máy tắt giữa chừng không để lại file dở
 
 
-def last_date(symbol: str) -> date | None:
+def date_range(symbol: str) -> tuple[date, date] | None:
     path = OUT_DIR / f"{symbol}.csv"
     if not path.exists():
         return None
-    return pd.to_datetime(pd.read_csv(path, usecols=["date"]).date).max().date()
+    d = pd.to_datetime(pd.read_csv(path, usecols=["date"]).date)
+    return d.min().date(), d.max().date()
+
+
+def is_complete(symbol: str, start: date | None, ref_last: date) -> bool:
+    """Đã có đủ: phiên cuối trùng VNINDEX và (nếu có start) phiên đầu không muộn hơn start quá 10 ngày (nghỉ lễ)."""
+    r = date_range(symbol)
+    return r is not None and r[1] == ref_last and (start is None or r[0] <= start + timedelta(days=10))
 
 
 def compare_with_old(symbols: list[str]) -> pd.DataFrame:
@@ -92,6 +102,7 @@ def compare_with_old(symbols: list[str]) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--start", type=date.fromisoformat, default=date.fromisoformat(START_DATE))
+    ap.add_argument("--index-start", type=date.fromisoformat, default=date.fromisoformat(INDEX_START_DATE))
     ap.add_argument("--end", type=date.fromisoformat, default=None, help="mặc định: phiên đã chốt gần nhất")
     ap.add_argument("--force", action="store_true", help="crawl lại cả các mã đã đủ dữ liệu")
     args = ap.parse_args()
@@ -106,15 +117,17 @@ def main() -> None:
     tickers = pd.read_csv(RAW_DIR / "stock_list.csv").ticker.tolist()
     # VNINDEX trước: phiên cuối của nó là mốc để biết mã nào đã đủ dữ liệu.
     symbols = ["VNINDEX"] + [s for s in INDEX_CODES if s != "VNINDEX"] + tickers
-    log.info("Crawl %d mã, %s -> %s", len(symbols), args.start, end)
+    log.info("Crawl %d mã, %s -> %s (chỉ số từ %s)", len(symbols), args.start, end, args.index_start)
 
     ref_last, failed, skipped = None, [], 0
     for s in symbols:
-        if not args.force and ref_last is not None and last_date(s) == ref_last:
+        start = args.index_start if s in INDEX_CODES else args.start
+        # Mã niêm yết sau start thì phiên đầu luôn muộn hơn start: chỉ xét phiên đầu với chỉ số.
+        if not args.force and ref_last is not None and is_complete(s, start if s in INDEX_CODES else None, ref_last):
             skipped += 1
             continue
         try:
-            df = fetch(s, args.start, end)
+            df = fetch(s, start, end)
         except Exception as e:  # một mã lỗi không làm dừng cả lượt
             log.error("%s: %s", s, e)
             failed.append(s)
