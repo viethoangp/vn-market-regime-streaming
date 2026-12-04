@@ -1,0 +1,66 @@
+# Bản tối thiểu: Kafka (KRaft, 1 broker) + Spark (1 master, 1 worker). Cổng chỉ mở trên máy này (127.0.0.1).
+#   docker compose up -d --build
+#   .venv/bin/python scripts/smoke_kafka_spark.py
+# Trong container dùng kafka:9092; script ngoài Docker dùng localhost:9094.
+name: se363
+
+x-spark: &spark
+  build: ./docker/spark
+  image: se363-spark:4.1.4
+  volumes:
+    - ./features:/app/features:ro
+    - ./ingest:/app/ingest:ro
+    - ./streaming:/app/streaming:ro
+    - spark-data:/spark-data        # checkpoint, dùng chung giữa driver và executor
+  restart: unless-stopped
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    ports: ["127.0.0.1:9094:9094"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
+  spark-master:
+    <<: *spark
+    command: ["spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:4040:4040"]
+    mem_limit: 2g                   # gồm cả driver khi chạy spark-submit trong container này
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/json/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  spark-worker:
+    <<: *spark
+    command: ["spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "4", "--memory", "2g", "--webui-port", "8081", "spark://spark-master:7077"]
+    mem_limit: 3g
+    depends_on:
+      spark-master: {condition: service_healthy}
+
+volumes:
+  kafka-data:
+  spark-data:
