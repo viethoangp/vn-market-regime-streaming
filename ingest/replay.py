@@ -39,16 +39,18 @@ class Topics:
     bars: str
     news: str
     features: str
+    forecast: str
 
     @classmethod
     def with_prefix(cls, prefix: str) -> "Topics":
-        return cls(f"{prefix}market.bars", f"{prefix}news.raw", f"{prefix}market.features")
+        return cls(f"{prefix}market.bars", f"{prefix}news.raw", f"{prefix}market.features", f"{prefix}regime.forecast")
 
 
 def ensure_topics(topics: Topics, partitions: int = 3) -> None:
     admin = AdminClient({"bootstrap.servers": BOOTSTRAP})
     existing = admin.list_topics(timeout=10).topics
-    new = [NewTopic(t, partitions, 1) for t in (topics.bars, topics.news, topics.features) if t not in existing]
+    new = [NewTopic(t, partitions, 1) for t in (topics.bars, topics.news, topics.features, topics.forecast)
+           if t not in existing]
     for f in admin.create_topics(new).values() if new else []:
         f.result(30)
 

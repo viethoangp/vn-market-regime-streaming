@@ -16,3 +16,5 @@ RUN set -eu; echo 'print("ok")' > /tmp/noop.py; \
         cp /tmp/ivy/jars/*"$a"*.jar "$SPARK_HOME/jars/"; done; \
     rm -rf /tmp/ivy /tmp/noop.py
 WORKDIR /app
+COPY requirements-extra.txt /tmp/requirements-extra.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-extra.txt

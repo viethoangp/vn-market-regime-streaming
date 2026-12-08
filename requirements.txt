@@ -16,3 +16,4 @@ fastapi==0.165.2
 uvicorn[standard]==0.56.0
 httpx==0.29.0
 streamlit==1.68.0
+psycopg[binary]==3.3.9
