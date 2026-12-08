@@ -82,7 +82,7 @@ services:
       - ./docker/timescaledb/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
     mem_limit: 1g
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "localhost"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]   # -U: tránh log "role root does not exist"
       interval: 5s
       timeout: 5s
       retries: 20
