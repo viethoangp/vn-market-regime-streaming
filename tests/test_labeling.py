@@ -19,17 +19,28 @@ class LabelingStoreTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_validate(self):
-        ok = [{"target": "HPG", "score": 1}]
+        ok = [{"target": "HPG", "type": "ticker", "score": 1}]
         self.assertEqual(store.validate(["earnings"], ok, self.schema), [])
         self.assertTrue(store.validate([], ok, self.schema))
         self.assertTrue(store.validate(["none", "earnings"], [], self.schema))
         self.assertTrue(store.validate(["earnings", "dividend", "mna", "legal"], [], self.schema))
         self.assertTrue(store.validate(["earnings"], ok * 2, self.schema))
-        self.assertTrue(store.validate(["earnings"], [{"target": "HPG", "score": 3}], self.schema))
+        self.assertTrue(store.validate(["earnings"], [{"target": "HPG", "type": "ticker", "score": 3}], self.schema))
+        self.assertTrue(store.validate(["earnings"], [{"target": "HPG", "type": "abc", "score": 1}], self.schema))
 
-    def test_clean_targets(self):
-        got = store.clean_targets([(" hpg ", 1), ("", 2), ("market", -1), ("Ngân  hàng", 0)])
-        self.assertEqual(got, [{"target": "HPG", "score": 1}, {"target": "MARKET", "score": -1}, {"target": "Ngân hàng", "score": 0}])
+    def test_clean_targets_canonical(self):
+        stocks = pd.DataFrame({"ticker": ["HPG", "VCB"], "company_name": ["Công ty Cổ phần Tập đoàn Hòa Phát", "Ngân hàng X"]})
+        cat = store.build_catalog(self.schema, stocks)
+        self.assertIn("HPG · Tập đoàn Hòa Phát", cat)
+        rows = [("HPG · Tập đoàn Hòa Phát", 1), (None, 2), (" market ", -1), ("ngân  hàng", 0), ("Ngành: Bán lẻ", 1),
+                ("abc", 0), ("Vietjet Air", -1)]
+        got = store.clean_targets(rows, cat, self.schema)
+        self.assertEqual(got, [{"target": "HPG", "type": "ticker", "score": 1}, {"target": "MARKET", "type": "market", "score": -1},
+                               {"target": "Ngân hàng", "type": "industry", "score": 0},
+                               {"target": "Bán lẻ", "type": "industry", "score": 1}, {"target": "ABC", "type": "other", "score": 0},
+                               {"target": "Vietjet Air", "type": "other", "score": -1}])
+        self.assertEqual([store.label_of(t, cat) for t in got[:2]], ["HPG · Tập đoàn Hòa Phát", "MARKET · cả thị trường"])
+        self.assertEqual(store.label_of(got[-1], cat), "Vietjet Air")
 
     def test_latest_wins_and_append_only(self):
         store.append("a", {"url_hash": "x", "events": ["none"]}, self.dir)
@@ -80,13 +91,20 @@ class LabelingAppTest(unittest.TestCase):
             self.assertTrue(at.error)                # none đi cùng loại khác
             self.assertFalse(store.latest("tester"))
             at.multiselect[0].set_value(["earnings"])
-            at.text_input[1].set_value("hpg")
+            at.selectbox[0].set_value("HPG · Tập đoàn Hòa Phát")
+            at.selectbox[1].set_value("Ngành: Bán lẻ")
+            at.checkbox[1].check()
             at.button[0].click().run()
             self.assertFalse(at.exception)
             rec = store.latest("tester")[first]
-            self.assertEqual((rec["events"], rec["targets"], rec["guideline_version"]),
-                             (["earnings"], [{"target": "HPG", "score": 0}], self.schema_version()))
+            self.assertEqual((rec["events"], rec["targets"], rec["needs_body"], rec["guideline_version"]),
+                             (["earnings"], [{"target": "HPG", "type": "ticker", "score": 0},
+                                             {"target": "Bán lẻ", "type": "industry", "score": 0}], True, self.schema_version()))
             self.assertTrue(any(c.value.startswith("Bài 2/") for c in at.caption))
+            next(b for b in at.button if b.label.startswith("←")).click().run()   # quay lại: hiện lại đúng nhãn cũ
+            self.assertTrue(any(c.value.startswith("Bài 1/") for c in at.caption))
+            self.assertEqual((at.selectbox[0].value, at.selectbox[1].value), ("HPG · Tập đoàn Hòa Phát", "Ngành: Bán lẻ"))
+            self.assertTrue(at.checkbox[1].value)
 
     @staticmethod
     def schema_version() -> str:

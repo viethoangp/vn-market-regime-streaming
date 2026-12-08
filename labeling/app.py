@@ -15,8 +15,8 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from labeling.store import (POOL_PATH, all_latest, append, clean_targets, latest, load_listing, load_schema,  # noqa: E402
-                            load_tickers, normalize_annotator, queue, suggest_targets, validate)
+from labeling.store import (POOL_PATH, all_latest, append, build_catalog, clean_targets, label_of, latest,  # noqa: E402
+                            load_listing, load_schema, load_stocks, normalize_annotator, queue, suggest_targets, validate)
 
 SET_NAMES = {"trial": "Gán thử", "overlap": "Gold (mọi người cùng gán)", "gold": "Gold"}
 SCORES = [-2, -1, 0, 1, 2]
@@ -31,8 +31,8 @@ def load_pool() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 @st.cache_data
-def tickers() -> set[str]:
-    return load_tickers()
+def stocks() -> pd.DataFrame:
+    return load_stocks()
 
 
 def login() -> str | None:
@@ -103,37 +103,45 @@ def main() -> None:
 
     if f"t0_{h}" not in st.session_state:
         st.session_state[f"t0_{h}"] = time.time()
-    hints = suggest_targets(f"{art['title']} {sapo}", tickers(), schema["market_target"])
+    hints = suggest_targets(f"{art['title']} {sapo}", set(stocks()["ticker"]), schema["market_target"])
+    catalog = build_catalog(schema, stocks())
+    options = list(catalog)
     old_t = (prev or {}).get("targets", [])
     names = {e["code"]: f"{e['code']} · {e['name']}" for e in schema["events"]}
 
     with st.form(f"form_{h}"):
         events = st.multiselect("Sự kiện (thường 1, tối đa 3)", list(names), default=(prev or {}).get("events", []),
                                 format_func=names.get, max_selections=schema["max_events"])
-        st.markdown("**Sentiment theo đối tượng** (mã, tên ngành, hoặc MARKET; để trống nếu không có)"
-                    + (f" · gợi ý: {', '.join(hints)}" if hints else ""))
+        st.markdown("**Sentiment theo đối tượng** (để trống nếu không có). Gõ để tìm mã, tên công ty, `Ngành: ...` hoặc "
+                    "MARKET; công ty ngoài VN100 thì gõ tên rồi Enter" + (f" · gợi ý: {', '.join(hints)}" if hints else ""))
         rows = []
         for i in range(schema["max_targets"]):
-            c1, c2 = st.columns([1, 2])
-            old = old_t[i] if i < len(old_t) else {"target": "", "score": 0}
-            name = c1.text_input(f"Đối tượng {i + 1}", old["target"], key=f"tg{i}_{h}")
-            score = c2.select_slider(f"Điểm {i + 1}", SCORES, old["score"], key=f"sc{i}_{h}")
-            rows.append((name, score))
-        c1, c2 = st.columns([1, 3])
+            c1, c2 = st.columns([1, 1])
+            old = old_t[i] if i < len(old_t) else None
+            cur = label_of(old, catalog) if old else None
+            opts = options if cur is None or cur in catalog else [cur, *options]
+            value = c1.selectbox(f"Đối tượng {i + 1}", opts, index=None if cur is None else opts.index(cur),
+                                 placeholder="(trống)", accept_new_options=True, key=f"tg{i}_{h}")
+            score = c2.select_slider(f"Điểm {i + 1}", SCORES, old["score"] if old else 0, key=f"sc{i}_{h}")
+            rows.append((value, score))
+        c1, c2, c3 = st.columns([1, 1, 3])
         hard = c1.checkbox("Khó", (prev or {}).get("hard", False))
-        note = c2.text_input("Ghi chú (chỗ khó, đề xuất sửa guideline)", (prev or {}).get("note", ""))
+        needs_body = c2.checkbox("Cần đọc thân bài mới chắc", (prev or {}).get("needs_body", False),
+                                 help="Tiêu đề + sapo không đủ thông tin để gán chắc chắn (giấu tên đối tượng, thiếu số liệu, ...)")
+        note = c3.text_input("Ghi chú (chỗ khó, đề xuất sửa guideline)", (prev or {}).get("note", ""))
         saved = st.form_submit_button("Lưu và sang bài tiếp", type="primary")
 
     if saved:
-        targets = clean_targets(rows, schema["market_target"])
+        targets = clean_targets(rows, catalog, schema)
         errors = validate(events, targets, schema)
         if errors:
             for e in errors:
                 st.error(e)
         else:
             append(me, {"url_hash": h, "set": meta["set"], "overlap": bool(meta["overlap"]), "events": events,
-                        "targets": targets, "hard": hard, "note": note.strip(), "guideline_version": schema["guideline_version"],
-                        "seconds": round(time.time() - st.session_state.pop(f"t0_{h}"), 1), "app": "streamlit-v1"})
+                        "targets": targets, "hard": hard, "needs_body": needs_body, "note": note.strip(),
+                        "guideline_version": schema["guideline_version"],
+                        "seconds": round(time.time() - st.session_state.pop(f"t0_{h}"), 1), "app": "streamlit-v2"})
             st.session_state.pos = min(pos + 1, len(q) - 1)
             st.toast("Đã lưu")
             st.rerun()

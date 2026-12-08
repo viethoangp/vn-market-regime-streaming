@@ -12,6 +12,8 @@
 
 Không quyết được trong khoảng 2 phút: chọn phương án hợp lý nhất và đánh dấu **khó**.
 
+Tiêu đề + sapo không đủ thông tin để gán chắc chắn (giấu tên đối tượng, thiếu số liệu để phân biệt ±1 với ±2, bài tổng hợp nhiều tin): vẫn gán theo những gì đọc được và đánh dấu **cần đọc thân bài**. Không mở bài gốc.
+
 ## 2. Các loại sự kiện
 
 | Mã | Gồm | Không gồm |
@@ -37,8 +39,8 @@ Không quyết được trong khoảng 2 phút: chọn phương án hợp lý nh
 ## 3. Sentiment
 
 **Đối tượng:**
-- **Doanh nghiệp:** ghi mã nếu bài có mã hoặc bạn biết chắc mã; không thì ghi tên.
-- **Ngành:** khi tin nói về cả ngành (ngân hàng, bất động sản, thép, …).
+- **Doanh nghiệp:** chọn mã trong danh sách VN100 nếu bài có mã hoặc bạn biết chắc mã. Doanh nghiệp ngoài VN100 thì gõ mã (nếu biết chắc) hoặc tên.
+- **Ngành:** khi tin nói về cả ngành; chọn trong danh sách ngành ICB cấp 2 (`labeling/schema.json`), ví dụ thép thuộc "Tài nguyên cơ bản", chứng khoán thuộc "Dịch vụ tài chính". Không tự đặt tên ngành mới.
 - **`MARKET`:** khi tin nói về cả thị trường chứng khoán, hoặc vĩ mô có ảnh hưởng rõ tới thị trường Việt Nam.
 - Tối đa 3 đối tượng chính. Không có đối tượng nào thì để trống.
 
@@ -86,3 +88,4 @@ Tiêu đề thật, đã rút gọn. Các bài này **không được** nằm tr
 ## 6. Lịch sử thay đổi
 
 - **v0.1 (05/12/2026):** bản nháp đầu.
+- **v0.1 (08/12/2026), bổ sung khi làm app:** đối tượng chọn từ danh sách chuẩn (mã VN100, ngành ICB cấp 2, MARKET), ngoài danh sách thì gõ tự do và được ghi loại `other`; thêm ô **cần đọc thân bài**.

@@ -46,28 +46,68 @@ def validate(events: list[str], targets: list[dict], schema: dict) -> list[str]:
         errors.append("none không chọn cùng loại khác")
     if unknown := set(events) - codes:
         errors.append(f"loại sự kiện lạ: {sorted(unknown)}")
-    names = [t["target"] for t in targets]
+    names = [(t["type"], t["target"]) for t in targets]
     if len(names) > schema["max_targets"]:
         errors.append(f"tối đa {schema['max_targets']} đối tượng")
     if len(set(names)) != len(names):
         errors.append("đối tượng bị trùng")
     for t in targets:
+        if t.get("type") not in schema["target_types"]:
+            errors.append(f"loại đối tượng không hợp lệ: {t.get('type')}")
         if str(t["score"]) not in schema["sentiment"]:
             errors.append(f"điểm sentiment không hợp lệ: {t['score']}")
     return errors
 
 
-def clean_targets(rows: list[tuple[str, int]], market: str = "MARKET") -> list[dict]:
-    """Bỏ dòng trống; mã cổ phiếu và MARKET viết hoa, tên ngành/doanh nghiệp giữ nguyên."""
+def _short_name(name: str) -> str:
+    for prefix in ("Ngân hàng Thương mại Cổ phần ", "Tổng Công ty Cổ phần ", "Công ty Cổ phần ", "Tổng Công ty ", "Tập đoàn "):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def build_catalog(schema: dict, stocks: pd.DataFrame) -> dict[str, dict]:
+    """Danh mục đối tượng chuẩn cho ô chọn: nhãn hiển thị -> {"target", "type"}. MARKET, ngành ICB cấp 2, mã VN100."""
+    m = schema["market_target"]
+    cat = {f"{m} · cả thị trường": {"target": m, "type": "market"}}
+    cat |= {f"Ngành: {ind}": {"target": ind, "type": "industry"} for ind in schema["industries"]}
+    cat |= {f"{r.ticker} · {_short_name(r.company_name)}": {"target": r.ticker, "type": "ticker"}
+            for r in stocks.sort_values("ticker").itertuples()}
+    return cat
+
+
+def resolve_target(value: str | None, catalog: dict[str, dict], schema: dict) -> dict | None:
+    """Giá trị từ ô chọn (nhãn trong danh mục) hoặc gõ tự do -> {"target", "type"}; trống -> None.
+    Gõ tự do vẫn được quy về chuẩn nếu khớp mã VN100, MARKET hoặc tên ngành (không phân biệt hoa thường)."""
+    value = " ".join((value or "").split())
+    if not value:
+        return None
+    if value in catalog:
+        return dict(catalog[value])
+    by_target = {v["target"].casefold(): v for v in catalog.values()}
+    if (hit := by_target.get(value.casefold())) is not None:
+        return dict(hit)
+    if re.fullmatch(r"[A-Za-z0-9]{3}", value):
+        value = value.upper()
+    return {"target": value, "type": "other"}
+
+
+def clean_targets(rows: list[tuple[str | None, int]], catalog: dict[str, dict], schema: dict) -> list[dict]:
+    """Bỏ dòng trống, quy đối tượng về chuẩn, gắn điểm."""
     out = []
-    for name, score in rows:
-        name = " ".join(name.split())
-        if not name:
-            continue
-        if re.fullmatch(r"[A-Za-z0-9]{3}", name) or name.upper() == market:
-            name = name.upper()
-        out.append({"target": name, "score": int(score)})
+    for value, score in rows:
+        t = resolve_target(value, catalog, schema)
+        if t is not None:
+            out.append({**t, "score": int(score)})
     return out
+
+
+def label_of(target: dict, catalog: dict[str, dict]) -> str:
+    """Ngược lại của resolve_target, để hiện lại nhãn cũ trong ô chọn."""
+    for label, v in catalog.items():
+        if v["target"] == target["target"] and v["type"] == target.get("type"):
+            return label
+    return target["target"]
 
 
 def append(annotator: str, rec: dict, ann_dir: Path | None = None) -> dict:
@@ -128,5 +168,9 @@ def load_listing(hashes: set[str] | None = None) -> pd.DataFrame:
     return df.set_index("url_hash")
 
 
+def load_stocks() -> pd.DataFrame:
+    return pd.read_csv(RAW_DIR / "stock_list.csv", encoding="utf-8-sig")
+
+
 def load_tickers() -> set[str]:
-    return set(pd.read_csv(RAW_DIR / "stock_list.csv", encoding="utf-8-sig")["ticker"])
+    return set(load_stocks()["ticker"])
