@@ -1,0 +1,28 @@
+{
+  "guideline_version": "v0.1",
+  "max_events": 3,
+  "max_targets": 3,
+  "market_target": "MARKET",
+  "events": [
+    {"code": "earnings", "name": "Kết quả kinh doanh", "include": "Kết quả kinh doanh, lãi/lỗ, doanh thu, kế hoạch lợi nhuận của doanh nghiệp", "exclude": "Số liệu GDP, xuất khẩu cả nước (none)"},
+    {"code": "dividend", "name": "Cổ tức", "include": "Cổ tức tiền mặt hoặc cổ phiếu, ngày chốt quyền", "exclude": ""},
+    {"code": "issuance", "name": "Phát hành cổ phiếu", "include": "Phát hành/chào bán cổ phiếu, IPO, ESOP, tăng vốn, mua cổ phiếu quỹ", "exclude": "Cổ phiếu trả cổ tức (dividend); trái phiếu (bond)"},
+    {"code": "mna", "name": "M&A", "include": "Mua bán, sáp nhập, thoái vốn khỏi công ty con, chuyển nhượng dự án lớn", "exclude": "Cá nhân mua bán cổ phiếu (insider)"},
+    {"code": "leadership", "name": "Nhân sự lãnh đạo", "include": "Bổ nhiệm, từ nhiệm lãnh đạo doanh nghiệp", "exclude": "Nhân sự cơ quan nhà nước (none)"},
+    {"code": "legal", "name": "Pháp lý, xử phạt", "include": "Khởi tố, bắt giữ, xử phạt, thanh tra, cảnh báo/hạn chế/đình chỉ giao dịch", "exclude": "Luật, nghị định mới chưa nhắm vào ai (none)"},
+    {"code": "interest_rate", "name": "Lãi suất trong nước", "include": "Lãi suất điều hành, huy động, cho vay trong nước", "exclude": "Lãi suất của Fed, ECB (global)"},
+    {"code": "fx", "name": "Tỷ giá", "include": "Tỷ giá USD/VND, can thiệp ngoại hối", "exclude": "Giá vàng (none)"},
+    {"code": "liquidity", "name": "Dòng tiền, thanh khoản", "include": "Margin, dòng tiền, thanh khoản thị trường chứng khoán, khối ngoại mua/bán ròng", "exclude": "Một mã bị cắt margin do vi phạm (legal)"},
+    {"code": "global", "name": "Thế giới", "include": "Fed, thuế quan, chiến tranh, chứng khoán và kinh tế thế giới", "exclude": "Chuyện nội bộ của công ty nước ngoài (none)"},
+    {"code": "bond", "name": "Trái phiếu doanh nghiệp", "include": "Trái phiếu doanh nghiệp: phát hành, chậm trả, quy định", "exclude": "Trái phiếu chính phủ (none)"},
+    {"code": "insider", "name": "Giao dịch nội bộ", "include": "Lãnh đạo, người thân, cổ đông lớn mua/bán cổ phiếu", "exclude": "Doanh nghiệp mua cổ phiếu quỹ (issuance)"},
+    {"code": "none", "name": "Không thuộc loại nào", "include": "Không thuộc loại nào ở trên. Không chọn cùng loại khác", "exclude": ""}
+  ],
+  "sentiment": {
+    "2": "Rất tích cực, có thể tác động mạnh tới giá",
+    "1": "Tích cực",
+    "0": "Trung lập, tốt xấu ngang nhau, hoặc không rõ",
+    "-1": "Tiêu cực",
+    "-2": "Rất tiêu cực"
+  }
+}
