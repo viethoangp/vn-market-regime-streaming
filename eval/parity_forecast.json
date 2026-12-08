@@ -1,0 +1,46 @@
+{
+  "checked_at": "2026-12-08T09:36:11Z",
+  "run": "replay",
+  "atol": 1e-09,
+  "by_model": {
+    "lgbm-h20-regime-v1-v1": {
+      "horizon": 20,
+      "n": 42,
+      "first": "2026-10-01",
+      "last": "2026-11-30",
+      "max_abs_diff": 0.0,
+      "labels_equal": true,
+      "label_counts": {
+        "sideways": 14,
+        "bull": 13,
+        "high_vol": 11,
+        "bear": 4
+      },
+      "api_latency_ms": {
+        "median": 71.2713850007276,
+        "max": 71.2713850007276
+      },
+      "api_server_ms_median": 62.169
+    },
+    "lgbm-h5-regime-v1-v1": {
+      "horizon": 5,
+      "n": 42,
+      "first": "2026-10-01",
+      "last": "2026-11-30",
+      "max_abs_diff": 0.0,
+      "labels_equal": true,
+      "label_counts": {
+        "bull": 15,
+        "bear": 12,
+        "high_vol": 10,
+        "sideways": 5
+      },
+      "api_latency_ms": {
+        "median": 8.290503999887733,
+        "max": 8.290503999887733
+      },
+      "api_server_ms_median": 3.407
+    }
+  },
+  "ok": true
+}
