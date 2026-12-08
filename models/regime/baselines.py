@@ -92,11 +92,16 @@ def logreg(s: Split, feats: pd.DataFrame, lab: pd.DataFrame, h: int, C: float = 
     return align(m.fit(x, y).predict_proba(xe), m[-1].classes_)
 
 
+def make_lightgbm(**params) -> lgb.LGBMClassifier:
+    """Phần cố định của LightGBM; params là phần được dò trên val (n_estimators, num_leaves, min_child_samples)."""
+    return lgb.LGBMClassifier(objective="multiclass", class_weight="balanced", learning_rate=0.03, subsample=0.8, subsample_freq=1,
+                              colsample_bytree=0.6, reg_lambda=5.0, random_state=SEED, n_jobs=4, deterministic=True,
+                              force_row_wise=True, verbose=-1, **params)
+
+
 def lightgbm(s: Split, feats: pd.DataFrame, lab: pd.DataFrame, h: int, **params) -> np.ndarray:
     x, y, xe = xy(s, feats)
-    m = lgb.LGBMClassifier(objective="multiclass", class_weight="balanced", learning_rate=0.03, subsample=0.8, subsample_freq=1,
-                           colsample_bytree=0.6, reg_lambda=5.0, random_state=SEED, n_jobs=4, deterministic=True,
-                           force_row_wise=True, verbose=-1, **params)
+    m = make_lightgbm(**params)
     return align(m.fit(x, y).predict_proba(xe), m.classes_)
 
 
