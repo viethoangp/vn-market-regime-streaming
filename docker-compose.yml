@@ -1,4 +1,4 @@
-# Kafka (KRaft, 1 broker) + Spark (1 master, 1 worker) + TimescaleDB + FastAPI regime. Cổng chỉ mở trên máy này (127.0.0.1).
+# Kafka (KRaft, 1 broker) + Spark (1 master, 1 worker) + TimescaleDB + FastAPI regime + dashboard Streamlit (localhost:8502). Cổng chỉ mở trên máy này (127.0.0.1).
 #   docker compose up -d --build
 #   .venv/bin/python scripts/smoke_kafka_spark.py
 # Trong container dùng kafka:9092; script ngoài Docker dùng localhost:9094.
@@ -101,6 +101,31 @@ services:
     mem_limit: 1g
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  dashboard:                        # dashboard/app.py: dự báo từ TimescaleDB, giá và nhãn thực tế từ data/processed
+    build: ./docker/dashboard
+    image: se363-dashboard:1
+    ports: ["127.0.0.1:8502:8501"]  # 8501 để cho app gán nhãn (labeling/app.py)
+    volumes:
+      - ./dashboard:/app/dashboard:ro
+      - ./ingest:/app/ingest:ro
+      - ./data/processed:/data/processed:ro
+      - ./data/predictions:/data/predictions:ro
+    environment:
+      TSDB_HOST: timescaledb
+      TSDB_PORT: "5432"
+      TSDB_USER: ${TSDB_USER:-se363}
+      TSDB_PASSWORD: ${TSDB_PASSWORD:?đặt TSDB_PASSWORD trong .env}
+      TSDB_DB: ${TSDB_DB:-se363}
+    mem_limit: 512m
+    depends_on:
+      timescaledb: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8501/_stcore/health"]
       interval: 10s
       timeout: 5s
       retries: 12

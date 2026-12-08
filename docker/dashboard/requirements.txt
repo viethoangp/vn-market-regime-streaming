@@ -1,0 +1,7 @@
+# Trùng phiên bản với requirements.txt ở gốc repo.
+streamlit==1.68.0
+pandas==3.0.6
+numpy==2.4.6
+pyarrow==26.0.1
+python-dotenv==1.2.4
+psycopg[binary]==3.3.9
