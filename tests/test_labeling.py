@@ -78,9 +78,22 @@ class LabelingStoreTest(unittest.TestCase):
 class LabelingAppTest(unittest.TestCase):
     """Chạy app thật trên pool thật, ghi nhãn vào thư mục tạm."""
 
+    def test_password_gate(self):
+        from streamlit.testing.v1 import AppTest
+        with mock.patch.dict("os.environ", {"LABEL_APP_PASSWORD": "s3cret"}):
+            at = AppTest.from_file(str(Path(store.__file__).with_name("app.py")), default_timeout=60)
+            at.run()
+            self.assertEqual([t.label for t in at.text_input], ["Mật khẩu"])     # chưa thấy ô tên người gán
+            at.text_input[0].input("sai").run()
+            self.assertTrue(at.error)
+            at.text_input[0].input("s3cret").run()
+            self.assertFalse(at.exception)
+            self.assertIn("Tên người gán (không dấu, ví dụ: hoang)", [t.label for t in at.sidebar.text_input])
+
     def test_label_one_article(self):
         from streamlit.testing.v1 import AppTest
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(store, "ANN_DIR", Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(store, "ANN_DIR", Path(tmp)), \
+                mock.patch.dict("os.environ", {"LABEL_APP_PASSWORD": ""}):
             at = AppTest.from_file(str(Path(store.__file__).with_name("app.py")), default_timeout=60)
             at.query_params["u"] = "tester"
             at.run()

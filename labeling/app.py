@@ -5,7 +5,10 @@ Chạy: .venv/bin/streamlit run labeling/app.py
 - Thứ tự bài: 30 bài gán thử → 50 bài gold mọi người cùng gán (đo đồng thuận) → phần gold còn lại chia cho ai gán trước.
 - Chỉ hiện tiêu đề + sapo, không link bài gốc, không hiện nhãn của người khác hay của LLM.
 - Lưu ngay khi bấm "Lưu", chỉ ghi thêm vào data/labeling/annotations/<tên>.jsonl. Sửa bài cũ = lưu lại.
+- Đặt LABEL_APP_PASSWORD trong .env thì phải nhập mật khẩu trước (dùng khi mở app ra ngoài qua tunnel).
 """
+import hmac
+import os
 import sys
 import time
 from pathlib import Path
@@ -18,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from labeling.store import (POOL_PATH, all_latest, append, build_catalog, clean_targets, label_of, latest,  # noqa: E402
                             load_listing, load_schema, load_stocks, normalize_annotator, queue, suggest_targets, validate)
 
+GUIDELINE_PATH = Path(__file__).resolve().parent / "guideline.md"
 SET_NAMES = {"trial": "Gán thử", "overlap": "Gold (mọi người cùng gán)", "gold": "Gold"}
 SCORES = [-2, -1, 0, 1, 2]
 
@@ -33,6 +37,21 @@ def load_pool() -> tuple[pd.DataFrame, pd.DataFrame]:
 @st.cache_data
 def stocks() -> pd.DataFrame:
     return load_stocks()
+
+
+def password_ok() -> bool:
+    """Cổng mật khẩu khi LABEL_APP_PASSWORD được đặt (chạy qua tunnel); chạy local không đặt thì bỏ qua."""
+    secret = os.getenv("LABEL_APP_PASSWORD", "")
+    if not secret or st.session_state.get("auth_ok"):
+        return True
+    pw = st.text_input("Mật khẩu", type="password")
+    if pw and hmac.compare_digest(pw.encode(), secret.encode()):
+        st.session_state["auth_ok"] = True
+        st.rerun()
+    if pw:
+        time.sleep(1)
+        st.error("Sai mật khẩu")
+    return False
 
 
 def login() -> str | None:
@@ -56,6 +75,8 @@ def definitions(schema: dict) -> None:
         st.table(pd.Series(schema["sentiment"], name="Nghĩa").rename_axis("Điểm"))
         st.caption("Góc nhìn cổ đông của đối tượng; theo nội dung tin, không theo giọng giật tít; không dùng điều biết về sau. "
                    "Tối đa 3 đối tượng; không có thì để trống. Quá 2 phút chưa quyết: chọn phương án hợp lý nhất và đánh dấu khó.")
+    with st.expander("Toàn văn guideline (labeling/guideline.md)"):
+        st.markdown(GUIDELINE_PATH.read_text(encoding="utf-8"))
 
 
 def sidebar_progress(pool: pd.DataFrame, q: list[str], mine: dict) -> None:
@@ -68,6 +89,8 @@ def sidebar_progress(pool: pd.DataFrame, q: list[str], mine: dict) -> None:
 
 
 def main() -> None:
+    if not password_ok():
+        return
     schema = load_schema()
     st.sidebar.caption(f"Guideline {schema['guideline_version']}")
     me = login()
