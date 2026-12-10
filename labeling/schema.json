@@ -1,5 +1,5 @@
 {
-  "guideline_version": "v0.1",
+  "guideline_version": "v0.2",
   "max_events": 3,
   "max_targets": 3,
   "market_target": "MARKET",
@@ -30,83 +30,123 @@
     "market": "Cả thị trường",
     "other": "Doanh nghiệp/đối tượng khác, gõ tên hoặc mã"
   },
+  "event_groups": {
+    "A": "Doanh nghiệp",
+    "B": "Thị trường và rủi ro",
+    "C": "Vĩ mô và chính sách",
+    "none": "Không có sự kiện"
+  },
   "events": [
     {
       "code": "earnings",
       "name": "Kết quả kinh doanh",
-      "include": "Kết quả kinh doanh, lãi/lỗ, doanh thu, kế hoạch lợi nhuận của doanh nghiệp",
-      "exclude": "Số liệu GDP, xuất khẩu cả nước (none)"
+      "group": "A",
+      "include": "Kết quả kinh doanh, lãi/lỗ, doanh thu, sản lượng bán, kế hoạch lợi nhuận của doanh nghiệp",
+      "exclude": "Số liệu GDP, xuất khẩu cả nước (macro)"
     },
     {
       "code": "dividend",
       "name": "Cổ tức",
-      "include": "Cổ tức tiền mặt hoặc cổ phiếu, ngày chốt quyền",
-      "exclude": ""
+      "group": "A",
+      "include": "Cổ tức tiền mặt hoặc cổ phiếu, cổ phiếu thưởng, ngày chốt quyền, hoãn/hủy cổ tức",
+      "exclude": "Cổ đông phải bỏ tiền mua cổ phiếu phát hành thêm (issuance); nhận định chung về cổ phiếu cổ tức không nêu doanh nghiệp nào (none)"
     },
     {
       "code": "issuance",
-      "name": "Phát hành cổ phiếu",
-      "include": "Phát hành/chào bán cổ phiếu, IPO, ESOP, tăng vốn, mua cổ phiếu quỹ",
-      "exclude": "Cổ phiếu trả cổ tức (dividend); trái phiếu (bond)"
+      "name": "Phát hành, niêm yết cổ phiếu",
+      "group": "A",
+      "include": "Phát hành/chào bán cổ phiếu, IPO, niêm yết lần đầu, chuyển sàn, ESOP, tăng vốn, mua cổ phiếu quỹ",
+      "exclude": "Cổ phiếu trả cổ tức, cổ phiếu thưởng (dividend); trái phiếu (bond)"
     },
     {
       "code": "mna",
       "name": "M&A",
+      "group": "A",
       "include": "Mua bán, sáp nhập, thoái vốn khỏi công ty con, chuyển nhượng dự án lớn",
-      "exclude": "Cá nhân mua bán cổ phiếu (insider)"
+      "exclude": "Cá nhân mua bán cổ phiếu (insider); hợp đồng kinh doanh thông thường (contract)"
+    },
+    {
+      "code": "contract",
+      "name": "Hợp đồng, dự án, sản phẩm",
+      "group": "A",
+      "include": "Hợp đồng lớn, trúng thầu, đơn hàng, khởi công/khánh thành dự án hay nhà máy của doanh nghiệp, ra mắt sản phẩm",
+      "exclude": "Chuyển nhượng dự án (mna); dự án đầu tư công không gắn với doanh nghiệp cụ thể (macro)"
     },
     {
       "code": "leadership",
       "name": "Nhân sự lãnh đạo",
+      "group": "A",
       "include": "Bổ nhiệm, từ nhiệm lãnh đạo doanh nghiệp",
       "exclude": "Nhân sự cơ quan nhà nước (none)"
     },
     {
+      "code": "insider",
+      "name": "Giao dịch nội bộ, cổ đông lớn",
+      "group": "A",
+      "include": "Lãnh đạo, người thân, cổ đông lớn (kể cả quỹ đầu tư) mua/bán cổ phiếu",
+      "exclude": "Doanh nghiệp mua cổ phiếu quỹ (issuance)"
+    },
+    {
       "code": "legal",
       "name": "Pháp lý, xử phạt",
-      "include": "Khởi tố, bắt giữ, xử phạt, thanh tra, cảnh báo/hạn chế/đình chỉ giao dịch",
-      "exclude": "Luật, nghị định mới chưa nhắm vào ai (none)"
-    },
-    {
-      "code": "interest_rate",
-      "name": "Lãi suất trong nước",
-      "include": "Lãi suất điều hành, huy động, cho vay trong nước",
-      "exclude": "Lãi suất của Fed, ECB (global)"
-    },
-    {
-      "code": "fx",
-      "name": "Tỷ giá",
-      "include": "Tỷ giá USD/VND, can thiệp ngoại hối",
-      "exclude": "Giá vàng (none)"
-    },
-    {
-      "code": "liquidity",
-      "name": "Dòng tiền, thanh khoản",
-      "include": "Margin, dòng tiền, thanh khoản thị trường chứng khoán, khối ngoại mua/bán ròng",
-      "exclude": "Một mã bị cắt margin do vi phạm (legal)"
-    },
-    {
-      "code": "global",
-      "name": "Thế giới",
-      "include": "Fed, thuế quan, chiến tranh, chứng khoán và kinh tế thế giới",
-      "exclude": "Chuyện nội bộ của công ty nước ngoài (none)"
+      "group": "B",
+      "include": "Khởi tố, bắt giữ, xử phạt, thanh tra, phá sản, cảnh báo/hạn chế/đình chỉ giao dịch một mã",
+      "exclude": "Văn bản pháp luật mới áp dụng chung, chưa nhắm vào ai (policy)"
     },
     {
       "code": "bond",
       "name": "Trái phiếu doanh nghiệp",
-      "include": "Trái phiếu doanh nghiệp: phát hành, chậm trả, quy định",
-      "exclude": "Trái phiếu chính phủ (none)"
+      "group": "B",
+      "include": "Trái phiếu doanh nghiệp: phát hành, chậm trả, vỡ nợ, quy định",
+      "exclude": "Trái phiếu chính phủ (macro)"
     },
     {
-      "code": "insider",
-      "name": "Giao dịch nội bộ",
-      "include": "Lãnh đạo, người thân, cổ đông lớn mua/bán cổ phiếu",
-      "exclude": "Doanh nghiệp mua cổ phiếu quỹ (issuance)"
+      "code": "liquidity",
+      "name": "Dòng tiền, thanh khoản",
+      "group": "B",
+      "include": "Margin, dòng tiền, thanh khoản thị trường chứng khoán, khối ngoại mua/bán ròng, dòng vốn ETF",
+      "exclude": "Một mã bị cắt margin do vi phạm (legal); tin chỉ tả điểm số VN-Index tăng/giảm (none)"
+    },
+    {
+      "code": "macro",
+      "name": "Số liệu vĩ mô trong nước",
+      "group": "C",
+      "include": "GDP, CPI, lạm phát, xuất nhập khẩu, FDI, đầu tư công, thu ngân sách, trái phiếu chính phủ, số liệu cả ngành",
+      "exclude": "Tín dụng (monetary); số liệu kinh tế nước ngoài (global)"
+    },
+    {
+      "code": "monetary",
+      "name": "Tiền tệ: lãi suất, tỷ giá, tín dụng",
+      "group": "C",
+      "include": "Điều hành của NHNN và thị trường tiền tệ: lãi suất điều hành/huy động/cho vay, tỷ giá USD/VND, room và tăng trưởng tín dụng, bơm/hút tiền, can thiệp ngoại hối",
+      "exclude": "Lãi suất của Fed, ECB (global); giá vàng (commodity)"
+    },
+    {
+      "code": "policy",
+      "name": "Chính sách, văn bản pháp luật",
+      "group": "C",
+      "include": "Luật, nghị định, thông tư, nghị quyết, dự thảo, chính sách thuế/đất đai/bất động sản; quy định và hạ tầng thị trường chứng khoán (KRX, T+0, nâng hạng)",
+      "exclude": "Quyết định về lãi suất, tỷ giá, tín dụng (monetary); xử phạt một doanh nghiệp (legal); văn bản không liên quan doanh nghiệp hay thị trường (none)"
+    },
+    {
+      "code": "global",
+      "name": "Thế giới",
+      "group": "C",
+      "include": "Fed, thuế quan, chiến tranh, chứng khoán và kinh tế thế giới",
+      "exclude": "Chuyện nội bộ của công ty nước ngoài (none); giá hàng hóa thế giới (commodity)"
+    },
+    {
+      "code": "commodity",
+      "name": "Giá hàng hóa",
+      "group": "C",
+      "include": "Giá vàng, dầu, xăng, thép, quặng, phân bón, nông sản, trong nước hoặc thế giới",
+      "exclude": "Tiền số (none, trừ khi là chính sách thì policy)"
     },
     {
       "code": "none",
       "name": "Không thuộc loại nào",
-      "include": "Không thuộc loại nào ở trên. Không chọn cùng loại khác",
+      "group": "none",
+      "include": "Không thuộc loại nào ở trên: tin chỉ tả điểm số, nhận định chung, PR, CSR, đời sống. Không chọn cùng loại khác",
       "exclude": ""
     }
   ],

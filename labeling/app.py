@@ -71,7 +71,7 @@ def login() -> str | None:
 
 def definitions(schema: dict) -> None:
     with st.expander("Định nghĩa loại sự kiện và thang sentiment"):
-        st.table(pd.DataFrame(schema["events"]).rename(columns={"code": "Mã", "name": "Tên", "include": "Gồm", "exclude": "Không gồm"}))
+        st.table(pd.DataFrame(schema["events"]).rename(columns={"code": "Mã", "name": "Tên", "group": "Nhóm", "include": "Gồm", "exclude": "Không gồm"}))
         st.table(pd.Series(schema["sentiment"], name="Nghĩa").rename_axis("Điểm"))
         st.caption("Góc nhìn cổ đông của đối tượng; theo nội dung tin, không theo giọng giật tít; không dùng điều biết về sau. "
                    "Tối đa 3 đối tượng; không có thì để trống. Quá 2 phút chưa quyết: chọn phương án hợp lý nhất và đánh dấu khó.")

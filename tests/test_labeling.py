@@ -59,6 +59,17 @@ class LabelingStoreTest(unittest.TestCase):
         self.assertEqual(store.suggest_targets("HPG lãi lớn, VN-Index tăng; ABC không có", tk), ["HPG", "MARKET"])
         self.assertEqual(store.suggest_targets("MWG mua cổ phiếu quỹ", tk), ["MWG"])
 
+    def test_guideline_matches_schema(self):
+        import re
+        text = (Path(store.__file__).parent / "guideline.md").read_text(encoding="utf-8")
+        self.assertIn(f"**Phiên bản:** {self.schema['guideline_version']}", text)
+        codes = re.findall(r"^\| `(\w+)` \|", text.split("## 2.")[1].split("## 3.")[0], flags=re.M)
+        self.assertEqual(codes, [e["code"] for e in self.schema["events"]])
+        groups = set(self.schema["event_groups"])
+        self.assertTrue(all(e["group"] in groups for e in self.schema["events"]))
+        used = set(re.findall(r"`(\w+)`", text.split("## 4.")[1].split("## 5.")[0]))
+        self.assertLessEqual(used & {"interest_rate", "fx"}, set())
+
     def test_normalize_annotator(self):
         self.assertEqual(store.normalize_annotator(" Hoang P "), "hoang_p")
         with self.assertRaises(ValueError):
