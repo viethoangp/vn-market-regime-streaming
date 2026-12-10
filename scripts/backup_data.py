@@ -2,7 +2,7 @@
 
 Tạo 3 file trong BACKUP_DIR (đặt trong .env, ví dụ thư mục Documents trên ổ C):
 - se363_notes_<ngày>.zip      docs/, CLAUDE.md, .env, .env.example     (chưa có trên GitHub)
-- se363_raw_<ngày>.zip        giá EOD, nến 1 phút, tin lớp 1, checkpoint, logs
+- se363_raw_<ngày>.zip        giá EOD, nến 1 phút, tin lớp 1, checkpoint, logs, dự báo hằng ngày, nhãn gold, model
 - se363_articles_<ngày>.zip   tin lớp 2 (thân bài + HTML gốc), lớn và tăng dần
 
 Mỗi file zip có MANIFEST.json bên trong: danh sách file, kích thước, sha256.
@@ -47,7 +47,10 @@ SETS: dict[str, list[tuple[Path, str]]] = {
     "raw": [(RAW / "eod", "raw/eod"), (RAW / "intraday_1m", "raw/intraday_1m"),
             (RAW / "stock_list.csv", "raw/stock_list.csv"),
             (RAW / "news" / "listing", "raw/news/listing"), (RAW / "news" / "listing_html", "raw/news/listing_html"),
-            (RAW / "news" / "state", "raw/news/state"), (LOG_DIR, "logs")],
+            (RAW / "news" / "state", "raw/news/state"), (LOG_DIR, "logs"),
+            # Không tạo lại được: dự báo live (append-only), nhãn gold do người gán; model kèm meta để đối chiếu.
+            (DATA_DIR / "predictions", "predictions"), (DATA_DIR / "labeling", "labeling"),
+            (DATA_DIR / "models", "models")],
     "articles": [(RAW / "news" / "article", "raw/news/article"),
                  (RAW / "news" / "article_html", "raw/news/article_html")],
 }
