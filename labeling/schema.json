@@ -1,5 +1,5 @@
 {
-  "guideline_version": "v0.2",
+  "guideline_version": "v1.0",
   "max_events": 3,
   "max_targets": 3,
   "market_target": "MARKET",

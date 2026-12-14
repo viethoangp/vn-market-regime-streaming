@@ -1,6 +1,6 @@
 # Hướng dẫn gán nhãn sự kiện và sentiment
 
-- **Phiên bản:** v0.2 (nháp, 10/12/2026). Chốt thành v1.0 sau khi gán thử 30 bài. Đổi quy tắc thì tăng phiên bản và ghi ở mục 6.
+- **Phiên bản:** v1.0 (chốt 14/12/2026, sau khi gán thử 30 bài). Đổi quy tắc thì tăng phiên bản và ghi ở mục 6.
 - **Đầu vào:** chỉ **tiêu đề + sapo**. Không mở bài gốc, không tra giá cổ phiếu sau ngày đăng.
 - **Gán độc lập:** không xem nhãn của LLM và không hỏi AI trước khi gán.
 - Mỗi nhãn lưu kèm: `url_hash`, phiên bản guideline, người gán, ngày gán.
@@ -22,12 +22,12 @@ Tiêu đề + sapo không đủ thông tin để gán chắc chắn (giấu tên
 
 | Mã | Gồm | Không gồm |
 |---|---|---|
-| `earnings` | Kết quả kinh doanh, lãi/lỗ, doanh thu, sản lượng bán, kế hoạch lợi nhuận của doanh nghiệp | Số liệu GDP, xuất khẩu cả nước (`macro`) |
+| `earnings` | Kết quả kinh doanh, lãi/lỗ, doanh thu, sản lượng bán, kế hoạch lợi nhuận của doanh nghiệp; nợ xấu, trích lập dự phòng của **một** ngân hàng | Số liệu GDP, xuất khẩu cả nước (`macro`); nợ xấu của nhiều ngân hàng hay toàn hệ thống (`monetary`) |
 | `dividend` | Cổ tức tiền mặt hoặc cổ phiếu, cổ phiếu thưởng, ngày chốt quyền, hoãn/hủy cổ tức | Cổ đông phải bỏ tiền mua cổ phiếu phát hành thêm (`issuance`); bài nhận định chung về "cổ phiếu cổ tức" không nêu doanh nghiệp nào (`none`) |
 | `issuance` | Phát hành/chào bán cổ phiếu, IPO, niêm yết lần đầu, chuyển sàn, ESOP, tăng vốn, mua cổ phiếu quỹ | Cổ phiếu trả cổ tức, cổ phiếu thưởng (`dividend`); trái phiếu (`bond`) |
 | `mna` | Mua bán, sáp nhập, thoái vốn khỏi công ty con, chuyển nhượng dự án lớn | Cá nhân mua bán cổ phiếu (`insider`); hợp đồng kinh doanh thông thường (`contract`) |
-| `contract` | Hợp đồng lớn, trúng thầu, đơn hàng, khởi công/khánh thành dự án hay nhà máy của doanh nghiệp, ra mắt sản phẩm | Chuyển nhượng dự án (`mna`); dự án đầu tư công không gắn với doanh nghiệp cụ thể (`macro`) |
-| `leadership` | Bổ nhiệm, từ nhiệm lãnh đạo doanh nghiệp | Nhân sự cơ quan nhà nước (`none`) |
+| `contract` | Hợp đồng lớn, trúng thầu, đơn hàng có giá trị cụ thể; được giao hoặc trúng đấu giá dự án; khởi công/khánh thành/được phép triển khai dự án hay nhà máy của doanh nghiệp; ra mắt sản phẩm chủ lực (mẫu xe, dòng sản phẩm chính) | Chuyển nhượng dự án (`mna`); dự án đầu tư công không gắn với doanh nghiệp cụ thể (`macro`); ra mắt dịch vụ, khuyến mãi, ký hợp tác/MoU không có giá trị cụ thể, mang tính PR (`none`) |
+| `leadership` | Bổ nhiệm, từ nhiệm, miễn nhiệm lãnh đạo doanh nghiệp | Nhân sự cơ quan nhà nước (`none`); lãnh đạo phát biểu, chia sẻ (`none`); lãnh đạo bị điều tra, khởi tố (`legal`) |
 | `insider` | Lãnh đạo, người thân, cổ đông lớn (kể cả quỹ đầu tư) mua/bán cổ phiếu | Doanh nghiệp mua cổ phiếu quỹ (`issuance`) |
 
 **Nhóm B: Thị trường và rủi ro**
@@ -36,14 +36,14 @@ Tiêu đề + sapo không đủ thông tin để gán chắc chắn (giấu tên
 |---|---|---|
 | `legal` | Khởi tố, bắt giữ, xử phạt, thanh tra, phá sản, cảnh báo/hạn chế/đình chỉ giao dịch một mã | Văn bản pháp luật mới áp dụng chung, chưa nhắm vào ai (`policy`) |
 | `bond` | Trái phiếu doanh nghiệp: phát hành, chậm trả, vỡ nợ, quy định | Trái phiếu chính phủ (`macro`) |
-| `liquidity` | Margin, dòng tiền, thanh khoản thị trường chứng khoán, khối ngoại mua/bán ròng, dòng vốn ETF | Một mã bị cắt margin do vi phạm (`legal`); tin chỉ tả điểm số VN-Index tăng/giảm (`none`) |
+| `liquidity` | Margin, dòng tiền, thanh khoản thị trường chứng khoán, khối ngoại mua/bán ròng, dòng vốn ETF | Một mã bị cắt margin do vi phạm (`legal`); tin chỉ tả điểm số VN-Index tăng/giảm (`none`); thanh khoản hệ thống ngân hàng, lãi suất liên ngân hàng (`monetary`) |
 
 **Nhóm C: Vĩ mô và chính sách**
 
 | Mã | Gồm | Không gồm |
 |---|---|---|
-| `macro` | Số liệu kinh tế trong nước: GDP, CPI, lạm phát, xuất nhập khẩu, FDI, đầu tư công, thu ngân sách, trái phiếu chính phủ, số liệu cả ngành | Tín dụng (`monetary`); số liệu kinh tế nước ngoài (`global`) |
-| `monetary` | Điều hành của NHNN và thị trường tiền tệ: lãi suất điều hành/huy động/cho vay, tỷ giá USD/VND, room và tăng trưởng tín dụng, bơm/hút tiền, can thiệp ngoại hối | Lãi suất của Fed, ECB (`global`); giá vàng (`commodity`) |
+| `macro` | Số liệu kinh tế trong nước đã công bố hoặc dự báo của tổ chức (World Bank, IMF…): GDP, CPI, lạm phát, xuất nhập khẩu, FDI, đầu tư công, thu ngân sách, trái phiếu chính phủ, số liệu cả ngành | Tín dụng, nợ xấu toàn hệ thống (`monetary`); số liệu kinh tế nước ngoài (`global`); bài bàn chung về định hướng, "động lực tăng trưởng" không có số liệu (`none`) |
+| `monetary` | Điều hành của NHNN và thị trường tiền tệ: lãi suất điều hành/huy động/cho vay/liên ngân hàng, thanh khoản hệ thống ngân hàng, tỷ giá USD/VND, room và tăng trưởng tín dụng, bơm/hút tiền, can thiệp ngoại hối | Lãi suất của Fed, ECB (`global`); giá vàng (`commodity`) |
 | `policy` | Luật, nghị định, thông tư, nghị quyết, dự thảo, chính sách thuế/đất đai/bất động sản; quy định và hạ tầng của thị trường chứng khoán (KRX, giao dịch T+0, nâng hạng thị trường) | Quyết định về lãi suất, tỷ giá, tín dụng (`monetary`); xử phạt một doanh nghiệp (`legal`); văn bản không liên quan doanh nghiệp hay thị trường, như phạt giao thông, BHXH (`none`) |
 | `global` | Fed, thuế quan, chiến tranh, chứng khoán và kinh tế thế giới | Chuyện nội bộ của công ty nước ngoài (`none`); giá hàng hóa thế giới (`commodity`) |
 | `commodity` | Giá vàng, dầu, xăng, thép, quặng, phân bón, nông sản (cà phê, gạo, cao su, heo…), trong nước hoặc thế giới | Tiền số (`none`, trừ khi là chính sách thì `policy`) |
@@ -52,21 +52,30 @@ Tiêu đề + sapo không đủ thông tin để gán chắc chắn (giấu tên
 
 | Mã | Gồm | Không gồm |
 |---|---|---|
-| `none` | Không thuộc loại nào ở trên. Ví dụ: tin chỉ tả diễn biến điểm số, nhận định chung của chuyên gia, PR, CSR, đời sống, hạ tầng không gắn doanh nghiệp | Không chọn cùng loại khác |
+| `none` | Không thuộc loại nào ở trên. Ví dụ: tin chỉ tả diễn biến điểm số chứng khoán (giá hàng hóa vẫn là `commodity`), nhận định chung của chuyên gia, PR, ra mắt dịch vụ, khuyến mãi, CSR/từ thiện, đời sống, bài so sánh hay bảng lãi suất tiết kiệm không báo thay đổi, hạ tầng không gắn doanh nghiệp | Không chọn cùng loại khác |
 
 **Quy tắc chọn:**
 - Chỉ chọn sự kiện là **nội dung chính** của tin. Chi tiết nhắc thêm ở cuối sapo thì bỏ qua. Nếu tiêu đề nêu ngang nhau hai sự kiện (ví dụ kế hoạch lợi nhuận và cổ tức) thì chọn cả hai.
 - Dự định, đề xuất, tin đồn có nguồn vẫn tính. Bài nhận định của chuyên gia chỉ tính khi bàn về đúng một sự kiện cụ thể đã hoặc sắp xảy ra (ví dụ "NHNN sẽ giữ lãi suất" là `monetary`); nhận định chung về thị trường là `none`.
 - **Phân biệt nhóm C:** số liệu đã xảy ra là `macro`; quyết định của NHNN hay biến động lãi suất, tỷ giá, tín dụng là `monetary`; văn bản và chính sách của Quốc hội, Chính phủ, bộ ngành, UBCKNN là `policy`.
 - Có doanh nghiệp cụ thể là chủ thể chính thì ưu tiên loại của nhóm A hoặc B.
+- **Bài tổng kết phiên** (vừa nêu điểm số vừa nêu khối ngoại, thanh khoản): chọn theo ý chính của **tiêu đề**. Tiêu đề chỉ nói điểm số, dòng tiền chỉ nhắc trong sapo → `none` (ví dụ "VN-Index mất 15 điểm phiên cuối tuần"). Tiêu đề nhấn vào dòng tiền → `liquidity` (ví dụ "Khối ngoại xả gần 800 tỷ, VN-Index mất 15 điểm").
+- **Lãi suất:** một hay nhiều ngân hàng đổi lãi suất huy động/cho vay là `monetary`, đối tượng `MARKET` (giảm → +1, tăng → −1). Bài so sánh, hướng dẫn gửi tiết kiệm hay bảng lãi suất không báo thay đổi là `none`.
+- **Bán giải chấp:** cổ phiếu của lãnh đạo, người thân, cổ đông lớn bị bán giải chấp là `insider`; làn sóng call margin trên cả thị trường là `liquidity`.
+- **`liquidity` chỉ nói về tiền trên thị trường chứng khoán** (khối ngoại, margin, quỹ ETF, thanh khoản sàn, tự doanh). Ngân hàng thiếu/thừa tiền, lãi suất liên ngân hàng là `monetary` (ví dụ "Ngân hàng thiếu thanh khoản, lãi suất qua đêm vọt lên 8%").
 
 ## 3. Sentiment
 
 **Đối tượng:**
-- **Doanh nghiệp:** chọn mã trong danh sách VN100 nếu bài có mã hoặc bạn biết chắc mã. Doanh nghiệp ngoài VN100 thì gõ mã (nếu biết chắc) hoặc tên.
+- **Doanh nghiệp:** chọn mã trong danh sách VN100 nếu bài có mã hoặc bạn biết chắc mã (tìm được theo tên). Doanh nghiệp ngoài VN100 thì gõ mã (nếu bài ghi hoặc biết chắc) hoặc tên. Doanh nghiệp có tên trong tiêu đề thì phải có trong đối tượng.
+- **Công ty con chưa niêm yết** của một doanh nghiệp VN100 thì chọn mã công ty mẹ (VinFast, Vinmec → VIC; Bách Hóa Xanh → MWG; Long Châu → FRT). Công ty riêng của chủ tịch, không thuộc doanh nghiệp niêm yết, thì gõ tên (Xanh SM không phải VIC).
+- **Công ty bị giấu tên** ("một doanh nghiệp bất động sản"): để trống đối tượng, đánh dấu **cần đọc thân bài**; không thay bằng ngành.
 - **Ngành:** khi tin nói về cả ngành; chọn trong danh sách ngành ICB cấp 2 (`labeling/schema.json`), ví dụ thép thuộc "Tài nguyên cơ bản", chứng khoán thuộc "Dịch vụ tài chính". Không tự đặt tên ngành mới.
 - **`MARKET`:** khi tin nói về cả thị trường chứng khoán, hoặc vĩ mô có ảnh hưởng rõ tới thị trường Việt Nam. Tin nhóm C thường có đối tượng `MARKET` hoặc một ngành.
-- Tin chỉ tả diễn biến giá, điểm số đã xảy ra: để trống đối tượng, vì giá đã có sẵn trong dữ liệu thị trường.
+- Tin chỉ tả diễn biến giá cổ phiếu, điểm số chỉ số đã xảy ra: để trống đối tượng, vì giá đã có sẵn trong dữ liệu thị trường. (Giá hàng hóa như vàng, xăng, thép thì vẫn là `commodity`.)
+- Chỉ chọn đối tượng mà tin **nói trực tiếp**, đúng mức tin nói. Không tự thêm ngành hay `MARKET` khi tin chỉ nói về một doanh nghiệp: hệ thống tự gom từ mã lên ngành. Chỉ thêm ngành khi chính bài nói tới tác động lên cả ngành.
+- Bài `none` không có đối tượng rõ ràng (lịch sự kiện, dự báo điểm số, khuyến mãi của công ty ngoài sàn): để trống, không thêm `MARKET: 0`.
+- Số liệu của một tỉnh (GRDP, thu ngân sách tỉnh): `macro`, để trống đối tượng.
 - Tối đa 3 đối tượng chính. Không có đối tượng nào thì để trống.
 
 **Thang điểm:**
@@ -112,10 +121,17 @@ Tiêu đề thật, đã rút gọn. Các bài này **không được** nằm tr
 | VN-Index giảm gần 60 điểm | `none` | để trống | Chỉ tả diễn biến điểm số |
 | NHNN bổ nhiệm lãnh đạo Cơ quan thanh tra, giám sát | `none` | để trống | Nhân sự cơ quan nhà nước |
 | Thương vụ sáp nhập 7-Eleven và công ty mẹ Circle K đổ bể | `none` | để trống | Công ty nước ngoài, không liên quan thị trường Việt Nam |
+| Gen Z "xôn xao" trước hàng loạt sản phẩm mới cực chất từ MB | `none` | để trống | Ra mắt dịch vụ mang tính PR, không phải `contract` |
+| SeABank và Visa hợp tác chiến lược phát triển thanh toán số | `none` | để trống | Ký hợp tác không có giá trị cụ thể |
+| Tỉnh Tây Ninh "gật đầu" cho BAF triển khai "chung cư nuôi heo" | `contract` | BAF: +1 | Được phép triển khai dự án của doanh nghiệp |
+| Điều tra làm rõ trách nhiệm của Tổng giám đốc Công ty Quốc Cường Gia Lai | `legal` | QCG: −1 | Lãnh đạo bị điều tra là `legal`, không phải `leadership`; công ty có tên thì phải có trong đối tượng |
+| Ông Trương Gia Bình hé lộ bí kíp để FPT thành công như DeepSeek | `none` | để trống | Lãnh đạo chia sẻ, không phải `leadership` |
+| Nợ xấu tại 27 ngân hàng tăng thêm hơn 10%, bộ đệm mỏng đi | `monetary` | Ngân hàng: −1 | Nợ xấu của nhiều ngân hàng; một ngân hàng thì là `earnings` |
+| FTSE Russell thông báo về việc nâng hạng chứng khoán Việt Nam | `policy` | MARKET: +2 | Nâng hạng thuộc `policy` (xem bảng) |
 
 ## 5. Quy trình
 
-1. Gán thử 30 bài, ghi lại chỗ khó, sửa guideline rồi chốt v1.0. 30 bài này không tính vào gold.
+1. Gán thử 30 bài, ghi lại chỗ khó, sửa guideline rồi chốt v1.0. 30 bài này không tính vào gold. (Đã làm 14/12/2026.)
 2. Gán gold: ít nhất 300 bài, khoảng 60 bài/ngày.
 3. Sau 1 tuần, gán lại 10% số bài mà không xem nhãn cũ, để đo độ nhất quán.
 4. Prompt của LLM dùng đúng định nghĩa ở mục 2 và 3.
@@ -134,3 +150,14 @@ Tiêu đề thật, đã rút gọn. Các bài này **không được** nằm tr
   - Chia 14 loại thành 3 nhóm; đánh giá theo 2 cấp (mục 5).
   - Làm rõ ranh giới: `dividend` gồm cổ phiếu thưởng; tin chỉ tả điểm số là `none` và để trống đối tượng; phân biệt `macro` / `monetary` / `policy`.
   - Thêm 10 ví dụ.
+- **v0.3 (13/12/2026):** làm rõ `liquidity`, không đổi bộ loại.
+  - Bài tổng kết phiên chọn theo ý chính của tiêu đề: điểm số → `none`, dòng tiền → `liquidity`.
+  - Thanh khoản hệ thống ngân hàng, lãi suất liên ngân hàng là `monetary`, không phải `liquidity`.
+  - "Tin chỉ tả diễn biến giá" chỉ nói giá cổ phiếu và điểm số chỉ số; tin giá vàng, xăng, thép vẫn là `commodity`.
+  - Prompt silver thêm tên thương hiệu cho mã VN100 (`labeling/aliases.json`, ví dụ MB → MBB, Bách Hóa Xanh → MWG) và tên dễ nhầm (BVBank không phải BVH).
+- **v1.0 (14/12/2026), chốt sau 30 bài gán thử:** người gán và LLM (prompt silver v0.3) khớp loại sự kiện 18/30, khớp nhóm 20/30; phần lớn chỗ lệch do guideline chưa rõ.
+  - **Đổi quy tắc:** thu hẹp `contract`: ra mắt dịch vụ, khuyến mãi, ký hợp tác/MoU không có giá trị cụ thể là `none`; chỉ tính hợp đồng/đơn hàng có giá trị, dự án, nhà máy, sản phẩm chủ lực.
+  - **Đổi quy tắc:** công ty con chưa niêm yết chọn mã công ty mẹ.
+  - Làm rõ: `leadership` chỉ gồm bổ nhiệm/từ nhiệm/miễn nhiệm (lãnh đạo bị điều tra là `legal`, phát biểu là `none`); nợ xấu một ngân hàng là `earnings`, nhiều ngân hàng hay toàn hệ thống là `monetary`; lãi suất ngân hàng và bài so sánh lãi suất; bán giải chấp; số liệu tỉnh; dự báo của tổ chức là `macro`, bài bàn chung về định hướng là `none`.
+  - Làm rõ đối tượng: chỉ chọn đối tượng tin nói trực tiếp, không tự thêm ngành/`MARKET`; công ty có tên trong tiêu đề phải có trong đối tượng; công ty giấu tên để trống, không thay bằng ngành; bài `none` không có đối tượng rõ thì để trống.
+  - Thêm 7 ví dụ từ bài gán thử (bài gán thử vốn đã nằm ngoài gold và silver).
