@@ -23,6 +23,7 @@ Chạy:
     .venv/bin/python -m ingest.crawl_news --source cafef --max-pages 3   # chạy thử
 """
 import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -111,39 +112,72 @@ def url_hash(url: str) -> str:
 
 
 class Store:
-    """File JSONL append-only cho một nguồn, khử trùng theo URL."""
+    """File JSONL append-only cho một nguồn, khử trùng theo URL.
+
+    Nhiều tiến trình có thể cùng ghi một file (crawl_news trong daily update và producer live_news chạy suốt ngày):
+    mỗi lần ghi giữ khóa file (flock) và đọc trước các dòng tiến trình khác vừa thêm, nên không ghi trùng bài.
+    """
 
     def __init__(self, source: str):
         self.source = source
         self.path = NEWS_DIR / "listing" / f"{source}.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.seen: set[str] = set()
-        if self.path.exists():
-            with self.path.open(encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        self.seen.add(json.loads(line)["url_hash"])
-                    except (json.JSONDecodeError, KeyError):
-                        log.warning("%s: bỏ qua một dòng hỏng (có thể do máy tắt giữa lúc ghi)", self.path.name)
-            # Dòng cuối ghi dở (không có \n): xuống dòng trước khi ghi thêm, để bài mới không dính vào dòng hỏng.
-            with self.path.open("rb") as f:
-                f.seek(0, os.SEEK_END)
-                if f.tell() > 0:
-                    f.seek(-1, os.SEEK_END)
-                    if f.read(1) != b"\n":
-                        with self.path.open("a", encoding="utf-8") as g:
-                            g.write("\n")
+        self.pos = 0  # byte đã đọc tới
+        self.path.touch()
+        self.refresh()
+
+    def _read_new(self, f) -> None:
+        f.seek(self.pos)
+        for line in f:
+            if not line.endswith(b"\n"):
+                break  # dòng ghi dở: đọc lại lần sau
+            self.pos += len(line)
+            try:
+                self.seen.add(json.loads(line)["url_hash"])
+            except (json.JSONDecodeError, KeyError):
+                log.warning("%s: bỏ qua một dòng hỏng (có thể do máy tắt giữa lúc ghi)", self.path.name)
+
+    def refresh(self) -> None:
+        """Đọc các dòng mới (do tiến trình khác thêm) vào self.seen."""
+        with self.path.open("rb") as f:
+            fcntl.flock(f, fcntl.LOCK_SH)
+            try:
+                self._read_new(f)
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
 
     def add(self, records: list[dict]) -> int:
-        new = [r for r in records if r["url_hash"] not in self.seen]
-        if new:
-            with self.path.open("a", encoding="utf-8") as f:
-                for r in new:
-                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
-            self.seen.update(r["url_hash"] for r in new)
-        return len(new)
+        return len(self.add_new(records))
+
+    def add_new(self, records: list[dict]) -> list[dict]:
+        """Ghi các bài chưa có, trả về đúng các bài vừa ghi."""
+        with self.path.open("ab+") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                self._read_new(f)
+                new, keys = [], set()
+                for r in records:
+                    if r["url_hash"] not in self.seen and r["url_hash"] not in keys:
+                        new.append(r)
+                        keys.add(r["url_hash"])
+                if new:
+                    f.seek(0, os.SEEK_END)
+                    end = f.tell()
+                    # Dòng cuối ghi dở (máy tắt giữa lúc ghi): xuống dòng trước, để bài mới không dính vào dòng hỏng.
+                    prefix = b""
+                    if end > self.pos:
+                        f.seek(end - 1)
+                        prefix = b"" if f.read(1) == b"\n" else b"\n"
+                    data = prefix + b"".join((json.dumps(r, ensure_ascii=False) + "\n").encode() for r in new)
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+                    self.pos = end + len(data)
+                    self.seen.update(keys)
+                return new
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def save_html(source: str, key: str, name: str, html: str) -> None:
