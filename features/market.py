@@ -57,22 +57,25 @@ def index_features(ix: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
-def breadth_features(stocks: pd.DataFrame, dates: pd.DatetimeIndex) -> pd.DataFrame:
-    """stocks: bảng dài ticker, date, close, no_trade, suspect_jump. Phiên thiếu của một mã để trống, không điền."""
+def breadth_features(stocks: pd.DataFrame, dates: pd.DatetimeIndex, min_stocks: int = MIN_STOCKS) -> pd.DataFrame:
+    """stocks: bảng dài ticker, date, close, no_trade, suspect_jump. Phiên thiếu của một mã để trống, không điền.
+
+    min_stocks: dưới số mã có dữ liệu này thì để trống (mặc định MIN_STOCKS cho VN100; rổ nhỏ hơn như VN30 dùng số nhỏ hơn).
+    """
     px = stocks.pivot(index="date", columns="ticker", values="close").reindex(dates)
     bad = stocks.assign(b=stocks["no_trade"] | stocks["suspect_jump"]).pivot(index="date", columns="ticker", values="b")
     bad = bad.reindex(dates).eq(True)
     r = (px / px.shift(1) - 1).mask(bad)
     n = r.notna().sum(axis=1)
     f = pd.DataFrame(index=dates)
-    f["adv1"] = ((r > 0).sum(axis=1) / n).where(n >= MIN_STOCKS)
+    f["adv1"] = ((r > 0).sum(axis=1) / n).where(n >= min_stocks)
     f["adv5"] = f["adv1"].rolling(5).mean()
     for k in (20, 50):
         ma = px.rolling(k).mean()
         m = ma.notna() & px.notna()
         cnt = m.sum(axis=1)
-        f[f"breadth_ma{k}"] = (((px > ma) & m).sum(axis=1) / cnt).where(cnt >= MIN_STOCKS)
-    f["dispersion"] = r.std(axis=1).where(n >= MIN_STOCKS)
+        f[f"breadth_ma{k}"] = (((px > ma) & m).sum(axis=1) / cnt).where(cnt >= min_stocks)
+    f["dispersion"] = r.std(axis=1).where(n >= min_stocks)
     return f
 
 
