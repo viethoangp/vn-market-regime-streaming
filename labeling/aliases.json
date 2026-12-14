@@ -1,0 +1,244 @@
+{
+  "_comment": "Brand names, short names and unlisted subsidiaries used by news for VN100 tickers. Shown next to each ticker in the silver prompt. 'not' lists names that look similar but belong to another company.",
+  "aliases": {
+    "ANV": [
+      "Navico"
+    ],
+    "BCM": [
+      "Becamex"
+    ],
+    "BID": [
+      "BIDV"
+    ],
+    "BSI": [
+      "BSC"
+    ],
+    "BSR": [
+      "Lọc dầu Dung Quất",
+      "Bình Sơn"
+    ],
+    "CTD": [
+      "Coteccons"
+    ],
+    "CTG": [
+      "VietinBank"
+    ],
+    "CTR": [
+      "Viettel Construction"
+    ],
+    "DCM": [
+      "Đạm Cà Mau"
+    ],
+    "DGW": [
+      "Digiworld"
+    ],
+    "DIG": [
+      "DIC Corp"
+    ],
+    "DPM": [
+      "Đạm Phú Mỹ",
+      "PVFCCo"
+    ],
+    "DXG": [
+      "Đất Xanh"
+    ],
+    "EIB": [
+      "Eximbank"
+    ],
+    "EVF": [
+      "EVNFinance"
+    ],
+    "FRT": [
+      "FPT Retail",
+      "Long Châu"
+    ],
+    "FTS": [
+      "FPTS"
+    ],
+    "GAS": [
+      "PV GAS"
+    ],
+    "GEE": [
+      "Gelex Electric"
+    ],
+    "GEX": [
+      "Gelex"
+    ],
+    "GVR": [
+      "VRG",
+      "Tập đoàn Cao su"
+    ],
+    "HAG": [
+      "HAGL"
+    ],
+    "HCM": [
+      "HSC"
+    ],
+    "HDB": [
+      "HDBank"
+    ],
+    "HHV": [
+      "Đèo Cả"
+    ],
+    "HPG": [
+      "Hòa Phát"
+    ],
+    "HSG": [
+      "Hoa Sen"
+    ],
+    "KBC": [
+      "Kinh Bắc"
+    ],
+    "KDC": [
+      "Kido"
+    ],
+    "KDH": [
+      "Khang Điền"
+    ],
+    "LPB": [
+      "LPBank"
+    ],
+    "MBB": [
+      "MB",
+      "MBBank"
+    ],
+    "MCH": [
+      "Masan Consumer"
+    ],
+    "MSB": [
+      "Maritime Bank"
+    ],
+    "MSN": [
+      "Masan",
+      "WinCommerce",
+      "WinMart"
+    ],
+    "MWG": [
+      "Thế Giới Di Động",
+      "Bách Hóa Xanh",
+      "Điện Máy Xanh"
+    ],
+    "NAB": [
+      "Nam A Bank"
+    ],
+    "NKG": [
+      "Nam Kim"
+    ],
+    "NLG": [
+      "Nam Long"
+    ],
+    "NVL": [
+      "Novaland"
+    ],
+    "PDR": [
+      "Phát Đạt"
+    ],
+    "PLX": [
+      "Petrolimex"
+    ],
+    "POW": [
+      "PV Power"
+    ],
+    "PVD": [
+      "PV Drilling"
+    ],
+    "PVT": [
+      "PVTrans"
+    ],
+    "SAB": [
+      "Sabeco"
+    ],
+    "SBT": [
+      "TTC AgriS"
+    ],
+    "SSB": [
+      "SeABank"
+    ],
+    "STB": [
+      "Sacombank"
+    ],
+    "TAL": [
+      "Taseco Land"
+    ],
+    "TCB": [
+      "Techcombank"
+    ],
+    "TCH": [
+      "Hoàng Huy"
+    ],
+    "TCX": [
+      "TCBS"
+    ],
+    "TPB": [
+      "TPBank"
+    ],
+    "VCB": [
+      "Vietcombank"
+    ],
+    "VCG": [
+      "Vinaconex"
+    ],
+    "VCI": [
+      "Vietcap"
+    ],
+    "VCK": [
+      "VPS"
+    ],
+    "VHC": [
+      "Vĩnh Hoàn"
+    ],
+    "VHM": [
+      "Vinhomes"
+    ],
+    "VIC": [
+      "Vingroup",
+      "VinFast",
+      "Vinmec",
+      "Vinschool"
+    ],
+    "VJC": [
+      "Vietjet"
+    ],
+    "VND": [
+      "VNDirect"
+    ],
+    "VNM": [
+      "Vinamilk"
+    ],
+    "VPB": [
+      "VPBank"
+    ],
+    "VPL": [
+      "Vinpearl"
+    ],
+    "VPX": [
+      "VPBankS"
+    ],
+    "VRE": [
+      "Vincom Retail"
+    ],
+    "VSC": [
+      "Viconship"
+    ],
+    "VTP": [
+      "Viettel Post"
+    ]
+  },
+  "not": {
+    "BVH": [
+      "BVBank (Ngân hàng Bản Việt, mã BVB)"
+    ],
+    "HAG": [
+      "H&M (hãng thời trang)"
+    ],
+    "MBB": [
+      "MBS (Chứng khoán MB, mã MBS)"
+    ],
+    "VIC": [
+      "Xanh SM, V-Green (công ty riêng của ông Phạm Nhật Vượng)"
+    ],
+    "VPB": [
+      "VPS (mã VCK)"
+    ]
+  }
+}

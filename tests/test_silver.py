@@ -29,6 +29,14 @@ class SilverTest(unittest.TestCase):
             self.assertIn(ind, p)
         self.assertIn("HPG (Tập đoàn Hòa Phát)", p)
         self.assertIn("ACB (Ngân hàng Á Châu)", p)
+        self.assertIn("MBB (Ngân hàng Quân đội; còn gọi: MB, MBBank", p)
+        self.assertIn("BVH (Bảo Việt; không phải: BVBank", p)
+        self.assertNotIn("còn gọi: Vingroup", p)   # alias trùng tên thì bỏ
+
+    def test_aliases_only_known_tickers(self):
+        aliases = silver.load_aliases()
+        known = set(self.stocks["ticker"])
+        self.assertLessEqual(set(aliases["aliases"]) | set(aliases["not"]), known)
 
     def test_prompt_id_changes_with_guideline(self):
         a = silver.build_prompt(self.schema, self.stocks, "guideline A")

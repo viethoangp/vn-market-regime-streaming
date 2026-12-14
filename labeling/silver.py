@@ -3,7 +3,8 @@
 - Mẫu bài cố định ở labeling/silver_sample_v1.csv (tạo một lần bằng --make-sample): chia đều theo tháng, trong
   tháng lấy ngẫu nhiên từ cả hai nguồn; loại mọi bài trong pool gold và bài ví dụ của guideline. Thứ tự ngẫu nhiên,
   nên chạy dở chừng (--limit) vẫn là một mẫu đại diện.
-- Prompt dựng từ labeling/guideline.md (mục 1–4, nguyên văn) + labeling/schema.json + danh sách mã VN100.
+- Prompt dựng từ labeling/guideline.md (mục 1–4, nguyên văn) + labeling/schema.json + danh sách mã VN100 kèm tên
+  thương hiệu ở labeling/aliases.json.
   prompt_id = PROMPT_NAME + 8 ký tự sha256 của prompt: sửa guideline/schema là ra prompt_id mới và file kết quả mới,
   không bao giờ lẫn nhãn của hai phiên bản.
 - Đầu vào chỉ là tiêu đề + sapo (như người gán gold).
@@ -42,12 +43,13 @@ from labeling.store import (LABELING_DIR, POOL_PATH, _short_name, build_catalog,
 
 SAMPLE_PATH = LABELING_DIR / "silver_sample_v1.csv"
 GUIDELINE_PATH = LABELING_DIR / "guideline.md"
+ALIASES_PATH = LABELING_DIR / "aliases.json"
 OUT_DIR = DATA_DIR / "labeling" / "silver"
 N_SAMPLE = 12000          # dư so với 10 nghìn để bù bài lỗi / dừng sớm
 PROMPT_NAME = "silver-p1"
 MODEL = os.getenv("SILVER_MODEL", "qwen2.5:7b-instruct-q4_K_M")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OPTIONS = {"temperature": 0, "seed": SEED, "num_ctx": 6144}
+OPTIONS = {"temperature": 0, "seed": SEED, "num_ctx": 8192}   # prompt v1.0 khoảng 6.200 token
 GUIDELINE_SECTIONS = ("## 1.", "## 2.", "## 3.", "## 4.")   # mục 5 (quy trình), 6 (lịch sử) không cần cho model
 
 
@@ -103,9 +105,25 @@ def company_label(name: str, is_bank: bool) -> str:
     return f"Ngân hàng {n}" if is_bank and not n.startswith("Ngân hàng") else n
 
 
-def build_prompt(schema: dict, stocks: pd.DataFrame, guideline: str) -> str:
-    tickers = "; ".join(f"{r.ticker} ({company_label(r.company_name, bool(r.is_bank))})"
-                        for r in stocks.sort_values("ticker").itertuples())
+def load_aliases(path: Path = ALIASES_PATH) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"aliases": {}, "not": {}}
+
+
+def ticker_entry(ticker: str, label: str, aliases: dict) -> str:
+    """'MBB (Ngân hàng Quân đội; còn gọi: MB, MBBank)'; thêm 'không phải: ...' cho tên dễ nhầm."""
+    parts = [label]
+    extra = [a for a in aliases.get("aliases", {}).get(ticker, []) if a.casefold() not in label.casefold()]
+    if extra:
+        parts.append("còn gọi: " + ", ".join(extra))
+    if ticker in aliases.get("not", {}):
+        parts.append("không phải: " + ", ".join(aliases["not"][ticker]))
+    return f"{ticker} ({'; '.join(parts)})"
+
+
+def build_prompt(schema: dict, stocks: pd.DataFrame, guideline: str, aliases: dict | None = None) -> str:
+    aliases = load_aliases() if aliases is None else aliases
+    tickers = "\n".join(ticker_entry(r.ticker, company_label(r.company_name, bool(r.is_bank)), aliases)
+                         for r in stocks.sort_values("ticker").itertuples())
     scores = "\n".join(f"- {k}: {v}" for k, v in sorted(schema["sentiment"].items(), key=lambda kv: -int(kv[0])))
     return f"""Bạn là người gán nhãn tin tài chính tiếng Việt cho nghiên cứu thị trường chứng khoán Việt Nam.
 Bạn chỉ được đọc tiêu đề và sapo của bài. Gán nhãn đúng theo hướng dẫn dưới đây (guideline {schema['guideline_version']}).
@@ -115,6 +133,8 @@ Bạn chỉ được đọc tiêu đề và sapo của bài. Gán nhãn đúng t
 
 # QUY ƯỚC ĐẦU RA
 - events: danh sách mã sự kiện, chỉ dùng các mã: {', '.join(e['code'] for e in schema['events'])}. Tối đa {schema['max_events']}; `none` không đi cùng mã khác.
+  - Trước khi chọn `none`, rà lần lượt cột "Gồm" của từng loại ở mục 2. Tin không cần có số liệu hay có tác động lớn mới được gán loại: chỉ cần nội dung chính khớp cột "Gồm" (ví dụ tin giá vàng là `commodity`, tin bổ nhiệm kế toán trưởng là `leadership`, kế hoạch lợi nhuận là `earnings`).
+  - `none` chỉ dùng khi nội dung chính không khớp loại nào (PR, đời sống, nhận định chung, chỉ tả điểm số).
 - targets: tối đa {schema['max_targets']} đối tượng chính, mỗi đối tượng gồm `target` và `score`. Không có đối tượng nào thì để danh sách rỗng.
   - Doanh nghiệp trong VN100: ghi đúng mã 3 ký tự trong danh sách dưới. Doanh nghiệp khác: ghi mã nếu biết chắc, không thì ghi tên.
   - Ngành: ghi đúng một tên trong danh sách: {'; '.join(schema['industries'])}.
@@ -123,7 +143,7 @@ Bạn chỉ được đọc tiêu đề và sapo của bài. Gán nhãn đúng t
 {scores}
 - hard: true nếu phân vân nhiều giữa các phương án.
 - needs_body: true nếu tiêu đề + sapo không đủ thông tin để gán chắc chắn.
-- rationale: 1–2 câu tiếng Việt giải thích ngắn, viết TRƯỚC khi chọn nhãn.
+- rationale: 1–2 câu tiếng Việt, viết TRƯỚC khi chọn nhãn: nêu nội dung chính của tin, rồi nêu loại sự kiện có cột "Gồm" khớp nhất (hoặc vì sao không loại nào khớp).
 
 # DANH SÁCH MÃ VN100
 {tickers}
