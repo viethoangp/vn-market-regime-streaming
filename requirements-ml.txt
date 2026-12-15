@@ -1,0 +1,10 @@
+# Model tin (distill PhoBERT, xuất ONNX, gán nhãn toàn bộ tin). Cài thêm sau requirements.txt:
+#   uv pip install --python .venv/bin/python torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+#   uv pip install --python .venv/bin/python -r requirements-ml.txt
+# vinai/phobert-base-v2 là model gated trên Hugging Face: đồng ý điều khoản trên trang model, rồi `hf auth login`.
+transformers==5.27.1
+tokenizers==0.23.3
+huggingface-hub==2.7.0
+onnx==1.23.2
+onnxruntime==1.32.0
+pyvi==0.1.1
