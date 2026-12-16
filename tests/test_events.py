@@ -87,3 +87,20 @@ class EventFeaturesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketRelTest(unittest.TestCase):
+    def test_market_flag_and_feature(self):
+        from features.events import market_flag
+        self.assertTrue(market_flag("VN-Index giảm mạnh", ""))
+        self.assertTrue(market_flag("", "Khối ngoại bán ròng phiên thứ 5"))
+        self.assertFalse(market_flag("FPT lãi kỷ lục", "Doanh thu tăng 20%"))
+        cal = pd.DatetimeIndex(["2026-12-14"])
+        df = pd.DataFrame([art("2026-12-14T09:00:00+07:00", "2026-12-14", mkt=0.8),
+                           art("2026-12-14T10:00:00+07:00", "2026-12-14", mkt=-0.4)])
+        df["is_market"] = [False, True]
+        f = event_features(session_aggregates(df, cal, {}))
+        self.assertAlmostEqual(f["mkt_rel_sent_h5"].iloc[0], -0.4)   # chỉ bài nói về thị trường
+        self.assertAlmostEqual(f["mkt_sent_h5"].iloc[0], 0.2)        # mọi bài
+        no_col = event_features(session_aggregates(df.drop(columns="is_market"), cal, {}))
+        self.assertEqual(no_col["mkt_rel_sent_h5"].iloc[0], 0.0)    # thiếu cột: không có bài thị trường

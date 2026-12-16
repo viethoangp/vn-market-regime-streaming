@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 
 from features.entities import default_linker
+from features.events import market_flag
 from ingest.config import PROCESSED_DIR
 from models.news.data import MARKET_TEXT, article_text, event_groups, segment, target_text
 
@@ -111,7 +112,7 @@ class TorchScorer(OnnxScorer):
 
 def enrich(articles: pd.DataFrame, scorer: OnnxScorer, linker=None) -> pd.DataFrame:
     """articles: cột url_hash, title, sapo (+ các cột khác giữ nguyên). -> thêm event, group, event_conf, mkt_sent,
-    ticker_sents, model_id."""
+    ticker_sents, is_market, model_id."""
     linker = linker or default_linker()
     df = articles.copy()
     raw = [article_text(t, s) for t, s in zip(df["title"].fillna(""), df["sapo"].fillna(""))]
@@ -134,6 +135,7 @@ def enrich(articles: pd.DataFrame, scorer: OnnxScorer, linker=None) -> pd.DataFr
     for i, t, v in zip(pair_row, pair_tick, s):
         ticks[i].append({"ticker": t, "sent": float(v)})
     df["ticker_sents"] = ticks
+    df["is_market"] = [market_flag(t, s) for t, s in zip(df["title"].fillna(""), df["sapo"].fillna(""))]
     df["model_id"] = scorer.model_id
     return df
 
@@ -161,7 +163,7 @@ def run(model_id: str, quantized: bool, torch_cuda: bool, chunk: int = 5000) -> 
     linker = default_linker()
     for i in range(0, len(todo), chunk):
         part = enrich(todo.iloc[i:i + chunk], scorer, linker)
-        part = part[cols + ["event", "group", "event_conf", "mkt_sent", "ticker_sents", "model_id"]]
+        part = part[cols + ["event", "group", "event_conf", "mkt_sent", "ticker_sents", "is_market", "model_id"]]
         tmp = parts_dir / f".part-{n_parts:05d}.parquet.tmp"
         part.to_parquet(tmp, index=False)
         tmp.rename(parts_dir / f"part-{n_parts:05d}.parquet")
@@ -172,6 +174,11 @@ def run(model_id: str, quantized: bool, torch_cuda: bool, chunk: int = 5000) -> 
               flush=True)
     df = pd.concat([pd.read_parquet(f) for f in sorted(parts_dir.glob("part-*.parquet"))], ignore_index=True)
     df = df.drop_duplicates("url_hash", keep="first")
+    # is_market chỉ dựa vào từ khóa trong văn bản (không cần model): tính lại cho mọi bài, kể cả phần chạy trước khi có cột
+    flags = pd.Series([market_flag(a, b) for a, b in zip(listing["title"].fillna(""), listing["sapo"].fillna(""))],
+                      index=listing["url_hash"].to_numpy())
+    df["is_market"] = df["url_hash"].map(flags).fillna(False).astype(bool)
+    df = df[[c for c in df.columns if c != "model_id"] + ["model_id"]]
     df.to_parquet(out, index=False)
     print(f"→ {out}: {len(df)} bài; nhóm {df['group'].value_counts(normalize=True).round(3).to_dict()}")
     return out

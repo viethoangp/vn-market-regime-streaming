@@ -2,7 +2,8 @@
 
 Đầu vào là bảng bài đã gán nhãn (một dòng mỗi bài), cột:
     url_hash, published_at (chuỗi ISO có múi giờ, có thể trống), published_date ("YYYY-MM-DD"), time_precision,
-    group ("A"/"B"/"C"/"none"), mkt_sent (số trong [-1, 1]),
+    group ("A"/"B"/"C"/"none"), mkt_sent (số trong [-1, 1]), is_market (bool, tùy chọn: bài nói về thị trường chung,
+    xem market_flag; thiếu cột thì coi như False),
     ticker_sents (list[{"ticker": str, "sent": float}]: mã do linker từ điển tìm thấy, sentiment do model tin)
 sent = P(dương) - P(âm) của model sentiment.
 
@@ -19,6 +20,8 @@ Nhóm feature cho ablation (FEATURE_SETS):
 - sentiment: sentiment thị trường + sentiment mã trọng số đều
 - events: số tin, tỷ lệ và sentiment của từng nhóm A/B/C
 - entity: sentiment mã trọng số vốn hóa (thay cho trọng số đều)
+- market_rel: sentiment thị trường chỉ trên bài nói về thị trường chung (is_market). Thêm ngày 15/12 sau ablation đầu:
+  mkt_sent trên mọi bài biến thiên rất ít (độ lệch chuẩn mức phiên khoảng 0,03) vì phần lớn bài không nói về thị trường.
 
 Trọng số vốn hóa lấy từ data/processed/entities/vn100_entities.csv: số cổ phiếu niêm yết là ảnh chụp 12/2026 nên trọng
 số quá khứ chỉ gần đúng (ghi ở phần hạn chế). Mỗi mã bị chặn trần WEIGHT_CAP (VIC chiếm 27% VN100) rồi chuẩn hóa lại.
@@ -35,18 +38,27 @@ NEWS_WINDOW = 60
 HALFLIVES = (5, 20)
 WEIGHT_CAP = 0.10
 GROUPS = ("A", "B", "C")
+# Từ khóa nhận ra bài nói về thị trường chung (tiêu đề + sapo, chữ thường). Khoảng 6,9% số bài.
+MARKET_TERMS = ("vn-index", "vnindex", "vn30", "thị trường chứng khoán", "chứng khoán việt nam", "khối ngoại",
+                "margin", "phiên giao dịch", "hose")
 ENTITIES_PATH = PROCESSED_DIR / "entities" / "vn100_entities.csv"
 
 _SUMS = (["n_all"] + [f"n_{g}" for g in GROUPS] + [f"s_{g}" for g in GROUPS]
-         + ["s_mkt", "n_tick", "s_tick", "w_tick", "sw_tick"])
+         + ["s_mkt", "n_tick", "s_tick", "w_tick", "sw_tick", "n_mrel", "s_mrel"])
+
+
+def market_flag(title: str, sapo: str) -> bool:
+    text = f"{title or ''} {sapo or ''}".lower()
+    return any(k in text for k in MARKET_TERMS)
 
 
 def feature_names(halflives: tuple[int, ...] = HALFLIVES) -> dict[str, list[str]]:
-    sets = {"sentiment": [], "events": [], "entity": []}
+    sets = {"sentiment": [], "events": [], "entity": [], "market_rel": []}
     for h in halflives:
         sets["sentiment"] += [f"mkt_sent_h{h}", f"tick_sent_eq_h{h}"]
         sets["events"] += [f"news_cnt_h{h}"] + [f"grp{g}_share_h{h}" for g in GROUPS] + [f"grp{g}_sent_h{h}" for g in GROUPS]
         sets["entity"] += [f"tick_sent_cap_h{h}"]
+        sets["market_rel"] += [f"mkt_rel_sent_h{h}"]
     return sets
 
 
@@ -97,6 +109,9 @@ def session_aggregates(articles: pd.DataFrame, calendar: pd.DatetimeIndex, weigh
         rows[f"n_{g}"] = is_g
         rows[f"s_{g}"] = is_g * a["mkt_sent"].astype(float)
     rows["s_mkt"] = a["mkt_sent"].astype(float)
+    is_m = (a["is_market"].fillna(False).astype(bool) if "is_market" in a else pd.Series(False, index=a.index)).astype(float)
+    rows["n_mrel"] = is_m
+    rows["s_mrel"] = is_m * a["mkt_sent"].astype(float)
     n_t, s_t, w_t, sw_t = [], [], [], []
     for ts in a["ticker_sents"]:
         ts = [x for x in (ts if ts is not None else []) if x["ticker"] in weights]
@@ -134,6 +149,7 @@ def event_features(agg: pd.DataFrame, halflives: tuple[int, ...] = HALFLIVES, wi
             f[f"grp{g}_share_h{h}"] = _ratio(d[f"n_{g}"], d["n_all"])
             f[f"grp{g}_sent_h{h}"] = _ratio(d[f"s_{g}"], d[f"n_{g}"])
         f[f"tick_sent_cap_h{h}"] = _ratio(d["sw_tick"], d["w_tick"])
+        f[f"mkt_rel_sent_h{h}"] = _ratio(d["s_mrel"], d["n_mrel"])
     return f[[c for c in FEATURES if c in f.columns]]
 
 
