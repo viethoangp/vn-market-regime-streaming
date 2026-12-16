@@ -130,5 +130,24 @@ class LiveBarsTest(unittest.TestCase):
         self.assertEqual(len(closes), 1)
 
 
+class LiveVsEodTest(unittest.TestCase):
+    def test_compare_bars(self):
+        import pandas as pd
+
+        from eval.live_vs_eod import compare_bars
+        cols = ["ticker", "open", "high", "low", "close", "volume", "value", "no_trade", "suspect_jump"]
+        eod = pd.DataFrame([["FPT", 1.0, 2.0, 0.5, 1.5, 100, 150.0, False, False],
+                            ["VNINDEX", 10.0, 11.0, 9.0, 10.5, 1000, 5000.0, False, False]], columns=cols).set_index("ticker")
+        ok, _ = compare_bars(eod.copy(), eod, date(2026, 12, 16))
+        self.assertTrue(ok["ok"])
+        self.assertEqual(ok["vnindex"]["close"], {"live": 10.5, "eod": 10.5})
+        live = eod.copy()
+        live.loc["FPT", "close"] = 1.55                  # giá lệch
+        live.loc["VNINDEX", "value"] = 5000.0 * 1.0005   # value lệch 0,05 %: trong dung sai
+        bad, df = compare_bars(live, eod, date(2026, 12, 16))
+        self.assertEqual((bad["price_mismatch"], bad["flow_mismatch"], bad["ok"]), (["FPT"], [], False))
+        self.assertEqual(len(df), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

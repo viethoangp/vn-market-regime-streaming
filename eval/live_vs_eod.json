@@ -1,0 +1,96 @@
+{
+  "checked_at": "2026-12-16T10:22:40Z",
+  "run": "live",
+  "tz": "Asia/Ho_Chi_Minh",
+  "rtol_price": 1e-09,
+  "rtol_flow": 0.001,
+  "sessions": [
+    {
+      "date": "2026-12-14",
+      "skipped": "không có ảnh chụp chốt (live_bars không chạy tới 15:00)"
+    },
+    {
+      "date": "2026-12-16",
+      "final_fetched_at": "2026-12-16T15:00:02+07:00",
+      "as_of": "2026-12-16T14:45:00.019000+07:00",
+      "bars": {
+        "n_live": 101,
+        "n_eod": 101,
+        "n_common": 101,
+        "only_live": [],
+        "only_eod": [],
+        "price_exact": 101,
+        "price_mismatch": [],
+        "max_rel_price": 0.0,
+        "flow_within_tol": 100,
+        "flow_mismatch": [
+          "VNINDEX"
+        ],
+        "max_rel_volume": 0.03918891810509425,
+        "max_rel_value": 0.028793730143965548,
+        "median_rel_value": 0.0,
+        "flags_mismatch": [],
+        "vnindex": {
+          "open": {
+            "live": 1651.96,
+            "eod": 1651.96
+          },
+          "high": {
+            "live": 1666.92,
+            "eod": 1666.92
+          },
+          "low": {
+            "live": 1647.82,
+            "eod": 1647.82
+          },
+          "close": {
+            "live": 1657.6,
+            "eod": 1657.6
+          },
+          "volume": {
+            "live": 553490001.0,
+            "eod": 576065380.0
+          },
+          "value": {
+            "live": 11959958874380.0,
+            "eod": 12314540428320.0
+          }
+        },
+        "ok": false
+      },
+      "features": {
+        "live_created_at": "2026-12-16T08:59:11.755171+00:00",
+        "n_features": 24,
+        "nan_mismatch": 0,
+        "max_abs_diff": 0.028824043369951063,
+        "worst_feature": "value_ratio60",
+        "n_over_atol": 2,
+        "atol": 1e-06,
+        "ok": false
+      },
+      "forecasts": {
+        "pairs": [
+          {
+            "horizon": 5,
+            "model_id": "lgbm-h5-regime-v1-v1",
+            "live_label": "bull",
+            "offline_label": "bear",
+            "max_abs_proba_diff": 0.028540600670513283,
+            "ok": false
+          },
+          {
+            "horizon": 20,
+            "model_id": "lgbm-h20-regime-v1-v1",
+            "live_label": "sideways",
+            "offline_label": "sideways",
+            "max_abs_proba_diff": 0.0,
+            "ok": true
+          }
+        ],
+        "ok": false
+      },
+      "ok": false
+    }
+  ],
+  "ok": false
+}
