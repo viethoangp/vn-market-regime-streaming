@@ -14,8 +14,8 @@ import altair as alt  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from dashboard.data import (CLASSES, DAILY_SOURCE, PROBA_COLS, db_forecasts, db_runs, latency_summary,  # noqa: E402
-                            load_daily, load_realized, load_vnindex, scoreboard, with_realized)
+from dashboard.data import (CLASSES, DAILY_SOURCE, PROBA_COLS, TRACKS, compare_tracks, db_forecasts, db_runs,  # noqa: E402
+                            latency_summary, load_daily, load_realized, load_vnindex, scoreboard, with_realized)
 
 # Categorical slots 1-4 of the reference palette, fixed order (never re-assigned when a class is absent).
 COLORS = {"bull": "#257de0", "bear": "#f47230", "sideways": "#00b894", "high_vol": "#f2a600"}
@@ -137,6 +137,15 @@ def body() -> None:
         return
     px, realized = get_reference()
     fc = with_realized(fc, realized)
+    both = fc[fc["horizon"] == horizon]
+    tracks = [t for t in TRACKS if t in set(fc["track"])]
+    track = tracks[0]
+    if len(tracks) > 1:
+        track = st.radio("Model", tracks, format_func=TRACKS.get, horizontal=True)
+    if track == "full":
+        st.caption("Model đủ 4 nguồn chạy song song để minh họa luồng dữ liệu giá + tin; trên val không tốt hơn model "
+                   "chính (chỉ giá), nên model chính vẫn là kết quả của hệ thống.")
+    fc = fc[fc["track"] == track]
     latest_tiles(fc)
 
     d = fc[fc["horizon"] == horizon].sort_values("session_date")
@@ -175,6 +184,14 @@ def body() -> None:
             st.dataframe(lat.style.format({"p50": "{:.2f}", "p95": "{:.2f}", "max": "{:.2f}"}), hide_index=True,
                          width="stretch")
             st.altair_chart(latency_chart(d), width="stretch")
+
+    if len(tracks) > 1:
+        with st.expander(f"So sánh hai model theo phiên, H = {horizon}"):
+            cmp = compare_tracks(both)
+            st.dataframe(cmp.rename(columns={"label_price": "model chính", "p_price": "xác suất (chính)",
+                                             "label_full": "đủ 4 nguồn", "p_full": "xác suất (4 nguồn)",
+                                             "same": "trùng"}),
+                         hide_index=True, width="stretch")
 
     with st.expander("Bảng dữ liệu"):
         show = ["session_date", "model_id", "label", "realized", *PROBA_COLS, "via", "e2e_s", "server_ms", "created_at"]

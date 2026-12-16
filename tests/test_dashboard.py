@@ -62,6 +62,17 @@ class DashboardDataTest(unittest.TestCase):
         self.assertEqual(lat["chỉ số"].tolist(), ["API xử lý (ms)", "Request từ Spark (ms)"])
         self.assertEqual(lat["p50"].tolist(), [5.0, 11.0])
 
+    def test_tracks_and_comparison(self):
+        df = _fc([_row("2026-11-02", model_id="lgbm-h5-regime-v1-v1"),
+                  _row("2026-11-02", label="bear", model_id="lgbm-h5-regime-v1-full-v1"),
+                  _row("2026-11-03", model_id="lgbm-h5-regime-v1-v1")])
+        self.assertEqual(df["track"].tolist(), ["price", "full", "price"])
+        cmp = data.compare_tracks(df)
+        self.assertEqual(cmp["session_date"].dt.strftime("%Y-%m-%d").tolist(), ["2026-11-03", "2026-11-02"])
+        self.assertEqual(cmp.loc[1, ["label_price", "label_full", "same"]].tolist(), ["bull", "bear", False])
+        self.assertTrue(pd.isna(cmp.loc[0, "label_full"]) and pd.isna(cmp.loc[0, "same"]))
+        self.assertAlmostEqual(cmp.loc[1, "p_full"], 0.7)
+
 
 class DashboardAppTest(unittest.TestCase):
     def test_app_renders(self):

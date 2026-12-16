@@ -62,11 +62,30 @@ def load_daily(path: Path = DAILY_PATH) -> pd.DataFrame:
             .sort_values(["session_date", "horizon"]).reset_index(drop=True))
 
 
+TRACKS = {"price": "Model chính (chỉ giá)", "full": "Đủ 4 nguồn: giá + sự kiện + sentiment + entity (minh họa)"}
+
+
+def track_of(model_id) -> str:
+    """Track of a model id: models/regime/train_full.py names its models ...-full-vN."""
+    return "full" if "-full-" in str(model_id) else "price"
+
+
+def compare_tracks(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per session: label (and its probability) of the main model next to the four-source model."""
+    d = df.assign(p=[r[f"p_{r['label']}"] for _, r in df.iterrows()])
+    out = d.pivot_table(index="session_date", columns="track", values=["label", "p"], aggfunc="last")
+    out.columns = [f"{v}_{t}" for v, t in out.columns]
+    if {"label_price", "label_full"} <= set(out.columns):
+        out["same"] = (out["label_price"] == out["label_full"]).where(out["label_full"].notna() & out["label_price"].notna())
+    return out.sort_index(ascending=False).reset_index()
+
+
 def normalize_forecasts(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     for c in FORECAST_COLS:
         if c not in df:
             df[c] = None
+    df["track"] = df["model_id"].map(track_of)
     df["session_date"] = pd.to_datetime(df["session_date"])
     df["horizon"] = df["horizon"].astype("int64")
     for c in [*PROBA_COLS, "latency_ms", "server_ms"]:
