@@ -16,6 +16,12 @@ def await_query(q, idle_seconds: float = 0, poll: float = 2.0) -> None:
             last_batch = p.get("batchId")
             if p.get("numInputRows", 0) > 0:
                 seen, last_data = True, time.time()
+        # Một batch lớn (tin dồn khi quá tải) có thể chạy nhiều phút mà lastProgress chưa đổi: đang xử lý dữ liệu thì
+        # chưa tính là rảnh. Chỉ isTriggerActive thì không đủ: khi không có dữ liệu, trigger vẫn chạy mỗi lần kiểm tra
+        # offset, và nếu lần nào cũng trùng lúc kiểm tra thì job không bao giờ dừng.
+        st = q.status
+        if st.get("isTriggerActive") and st.get("isDataAvailable"):
+            last_data = time.time()
         if seen and time.time() - last_data > idle_seconds:
             q.stop()
             break

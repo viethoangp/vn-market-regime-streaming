@@ -27,11 +27,12 @@ import psycopg
 from confluent_kafka import Consumer, TopicPartition
 
 from ingest import config  # noqa: F401  (nạp .env)
+from ingest.replay import WATERMARK_KEY
 
 BOOTSTRAP = "localhost:9094"
 OUT = Path(__file__).resolve().parent / "load_test.csv"
 COLUMNS = ["run_at", "label", "name", "session_seconds", "partitions", "onnx_threads", "forecast_mode", "n_sessions",
-           "n_news", "news_rate_in", "news_throughput", "enrich_lat_p50_s", "enrich_lat_p95_s", "enrich_lat_max_s",
+           "complete", "n_news_sent", "n_news", "news_rate_in", "news_throughput", "enrich_lat_p50_s", "enrich_lat_p95_s", "enrich_lat_max_s",
            "enrich_ms_per_article_median", "n_workers", "news_lag_max", "market_e2e_p50_s", "market_e2e_p95_s",
            "market_e2e_max_s", "forecast_call_ms_p50", "forecast_call_ms_p95", "model_ms_p50", "forecast_via",
            "news_feat_e2e_p50_s", "news_feat_e2e_p95_s", "news_feat_e2e_max_s", "n_news_feature_sessions"]
@@ -85,6 +86,8 @@ def main() -> None:
     closes = read_with_ts(f"{args.prefix}market.bars", "__close__")
     closes["date"] = closes["value"].map(lambda v: v["date"])
     closes = closes[~closes["value"].map(lambda v: v.get("warmup", False))].drop_duplicates("date").set_index("date")["ts"]
+    raw = read_with_ts(f"{args.prefix}news.raw")
+    raw = raw[raw["key"] != WATERMARK_KEY] if len(raw) else raw
     enr = read_with_ts(f"{args.prefix}news.enriched")
     enr = pd.DataFrame([r for r in enr["value"] if r.get("type") == "news"]) if len(enr) else pd.DataFrame()
     with psycopg.connect(host=os.getenv("TSDB_HOST", "localhost"), port=os.getenv("TSDB_PORT", "5433"), user=os.environ.get("TSDB_USER", "se363"),
@@ -95,14 +98,15 @@ def main() -> None:
 
     row = {"run_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "label": args.label, "name": args.name,
            "session_seconds": args.session_seconds, "partitions": args.partitions, "onnx_threads": args.onnx_threads,
-           "forecast_mode": args.mode, "n_sessions": len(closes)}
+           "forecast_mode": args.mode, "n_sessions": len(closes), "n_news_sent": len(raw)}
     if len(enr):
         t_in = pd.to_datetime(enr["kafka_ts"], utc=True)
         t_out = pd.to_datetime(enr["enriched_at"], utc=True)
         lat = (t_out - t_in).dt.total_seconds()
-        span_in = (t_in.max() - t_in.min()).total_seconds()
+        t_sent = raw["ts"]                                               # nhịp phát (kể cả tin chưa kịp gán nhãn)
+        span_in = (t_sent.max() - t_sent.min()).total_seconds()
         span_out = (t_out.max() - t_in.min()).total_seconds()
-        row.update({"n_news": len(enr), "news_rate_in": len(enr) / span_in if span_in > 0 else float("nan"),
+        row.update({"n_news": len(enr), "news_rate_in": len(raw) / span_in if span_in > 0 else float("nan"),
                     "news_throughput": len(enr) / span_out if span_out > 0 else float("nan"),
                     "enrich_lat_p50_s": pct(lat, 0.5), "enrich_lat_p95_s": pct(lat, 0.95), "enrich_lat_max_s": float(lat.max()),
                     "enrich_ms_per_article_median": float(enr["enrich_ms"].median()), "n_workers": int(enr["worker"].nunique()),
@@ -121,6 +125,11 @@ def main() -> None:
         e2e_n = (pd.to_datetime(t, utc=True) - closes.reindex(t.index)).dt.total_seconds().dropna()
         row.update({"news_feat_e2e_p50_s": pct(e2e_n, 0.5), "news_feat_e2e_p95_s": pct(e2e_n, 0.95),
                     "news_feat_e2e_max_s": float(e2e_n.max()), "n_news_feature_sessions": len(t)})
+    # Lượt hợp lệ khi job xử lý hết: mọi tin đã phát đều được gán nhãn, mọi phiên đều có dự báo và feature tin.
+    row["complete"] = bool(row.get("n_news", 0) == len(raw) and len(fc) and fc["session_date"].nunique() == len(closes)
+                           and row.get("n_news_feature_sessions", 0) == len(closes))
+    if not row["complete"]:
+        print("CẢNH BÁO: lượt này chưa xử lý hết dữ liệu (job dừng sớm?), số đo không dùng được", flush=True)
     df = pd.DataFrame([row]).reindex(columns=COLUMNS)
     df.round(4).to_csv(OUT, mode="a", header=not OUT.exists(), index=False)
     print(json.dumps(row, ensure_ascii=False, indent=2, default=str))
