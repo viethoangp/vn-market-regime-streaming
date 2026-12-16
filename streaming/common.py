@@ -1,6 +1,8 @@
 """Tiện ích dùng chung cho các job Spark Structured Streaming (không import pyspark, để test được ngoài Spark)."""
 import time
 
+import requests
+
 # Trạng thái của streaming/news_features_job.py (cũng dùng ở scripts/seed_news_state.py)
 NEWS_ART_COLS = ["url_hash", "source", "category", "title", "published_at", "published_date", "time_precision", "event_time",
                  "event", "group", "event_conf", "mkt_sent", "ticker_sents", "is_market", "model_id", "kafka_ts", "enriched_at",
@@ -47,3 +49,26 @@ def await_query(q, idle_seconds: float = 0, poll: float = 2.0) -> None:
         if seen and time.time() - last_data > idle_seconds:
             q.stop()
             break
+
+
+def api_features(url: str, horizons: list[int], track: str) -> dict[int, list[str]]:
+    """Danh sách feature của model mà API sẽ chọn (mới nhất theo horizon trong track), để chỉ gửi đúng các cột đó."""
+    metas = requests.get(f"{url}/models", timeout=30).json()
+    out = {}
+    for h in horizons:
+        cands = [m for m in metas if int(m["horizon"]) == h and m.get("track", "price") == track]
+        if not cands:
+            raise RuntimeError(f"API không có model H={h}, track={track}")
+        out[h] = max(cands, key=lambda m: m["trained_at"])["features"]
+    return out
+
+
+def joined_features(conn, run: str, dates: list[str]) -> list[dict]:
+    """Phiên trong dates đã có cả feature giá lẫn feature tin (bản mới nhất của mỗi bảng) -> [{date, features, feature_at}]."""
+    if not dates:
+        return []
+    q = ("SELECT DISTINCT ON (session_date) session_date::text, features, created_at FROM {t} "
+         "WHERE run = %s AND session_date = ANY(%s::date[]) ORDER BY session_date, created_at DESC")
+    mk = {d: f for d, f, _ in conn.execute(q.format(t="market_features"), (run, dates)).fetchall()}
+    nw = {d: (f, t) for d, f, t in conn.execute(q.format(t="news_features"), (run, dates)).fetchall()}
+    return [{"date": d, "features": {**mk[d], **nw[d][0]}, "feature_at": nw[d][1]} for d in sorted(mk) if d in nw]

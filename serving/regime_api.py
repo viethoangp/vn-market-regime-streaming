@@ -7,7 +7,8 @@ Endpoint:
 - GET  /health                 : trạng thái, số model đã nạp
 - GET  /models                 : metadata các model
 - POST /predict                : {"horizon": 20, "rows": [{"date": "2026-12-04", "features": {...}}]}
-  Chọn model theo horizon (model mới nhất của horizon đó, hoặc chỉ định model_id). Feature phải đủ và không thừa
+  Chọn model theo horizon và track (model mới nhất của horizon đó trong track, mặc định "price"; hoặc chỉ định
+  model_id). Track "full": model dùng thêm feature tin (sự kiện, sentiment, entity), chạy song song với model chính. Feature phải đủ và không thừa
   tên lạ, để pipeline lệch phiên bản feature thì báo lỗi ngay thay vì dự báo sai. Giá trị null được coi là thiếu (NaN).
 Mọi response có header X-Process-Time-Ms (thời gian xử lý phía server) để đo độ trễ khi so sánh với embedded.
 
@@ -37,6 +38,7 @@ class FeatureRow(BaseModel):
 
 class PredictRequest(BaseModel):
     horizon: int = 20
+    track: str = "price"
     model_id: str | None = None
     rows: Annotated[list[FeatureRow], Field(min_length=1, max_length=MAX_ROWS)]
 
@@ -54,7 +56,7 @@ class PredictResponse(BaseModel):
     predictions: list[Prediction]
 
 
-def pick_model(models: dict[str, RegimeModel], horizon: int, model_id: str | None) -> RegimeModel:
+def pick_model(models: dict[str, RegimeModel], horizon: int, model_id: str | None, track: str = "price") -> RegimeModel:
     if model_id is not None:
         m = models.get(model_id)
         if m is None:
@@ -62,9 +64,9 @@ def pick_model(models: dict[str, RegimeModel], horizon: int, model_id: str | Non
         if m.horizon != horizon:
             raise HTTPException(422, f"model {model_id} dự báo H={m.horizon}, không phải H={horizon}")
         return m
-    cands = [m for m in models.values() if m.horizon == horizon]
+    cands = [m for m in models.values() if m.horizon == horizon and m.track == track]
     if not cands:
-        raise HTTPException(404, f"không có model cho H={horizon}")
+        raise HTTPException(404, f"không có model cho H={horizon}, track={track}")
     return max(cands, key=lambda m: m.meta["trained_at"])
 
 
@@ -95,7 +97,7 @@ def create_app(model_dir: Path = MODEL_DIR) -> FastAPI:
 
     @app.post("/predict")
     def predict(req: PredictRequest, request: Request) -> PredictResponse:
-        m = pick_model(request.app.state.models, req.horizon, req.model_id)
+        m = pick_model(request.app.state.models, req.horizon, req.model_id, req.track)
         expected = set(m.features)
         for r in req.rows:
             got = set(r.features)

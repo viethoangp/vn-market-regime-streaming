@@ -95,6 +95,55 @@ class RegimeApiTest(unittest.TestCase):
         with TestClient(create_app(self.dir)) as c:
             self.assertEqual(c.post("/predict", json=self.body(20, self.x.iloc[:1])).json()["model_id"], "m20b")
 
+    def test_full_track_does_not_replace_price_model(self):
+        """Model track "full" mới hơn nhưng không được thay model chính khi không chỉ định track."""
+        from models.regime.artifact import latest_for, load_models
+        cols = FEATURES + ["mkt_sent_h5"]
+        x = self.x.assign(mkt_sent_h5=0.1)
+        clf = make_lightgbm(n_estimators=20, num_leaves=4).fit(x[cols], np.resize([0, 1, 2, 3], len(x)))
+        save_model(clf, {**meta("f20", 20, "2026-12-16T00:00:00+00:00"), "features": cols, "track": "full"}, self.dir)
+        models = load_models(self.dir)
+        self.assertEqual(latest_for(models, 20).model_id, "m20")
+        self.assertEqual(latest_for(models, 20, "full").model_id, "f20")
+        with self.assertRaises(KeyError):
+            latest_for(models, 5, "full")
+        with TestClient(create_app(self.dir)) as c:
+            self.assertEqual(c.post("/predict", json=self.body(20, self.x.iloc[:1])).json()["model_id"], "m20")
+            r = c.post("/predict", json={**self.body(20, x[cols].iloc[:2]), "track": "full"})
+            self.assertEqual(r.json()["model_id"], "f20")
+            got = np.array([[p["proba"][k] for k in CLASSES] for p in r.json()["predictions"]])
+            np.testing.assert_allclose(got, clf.predict_proba(x[cols].iloc[:2]), atol=1e-12)
+            self.assertEqual(c.post("/predict", json={**self.body(5, self.x.iloc[:1]), "track": "full"}).status_code, 404)
+
+
+class JoinedFeaturesTest(unittest.TestCase):
+    """streaming.common.joined_features: chỉ trả phiên có cả feature giá lẫn feature tin."""
+
+    class FakeConn:
+        def __init__(self, tables):
+            self.tables = tables
+
+        def execute(self, sql, args):
+            table = "market_features" if "market_features" in sql else "news_features"
+            run, dates = args
+            rows = [r for r in self.tables[table] if r[0] == run and r[1] in dates]
+
+            class Cur:
+                def fetchall(self_inner):
+                    return [r[1:] for r in rows]
+            return Cur()
+
+    def test_join(self):
+        from streaming.common import joined_features
+        conn = self.FakeConn({
+            "market_features": [("live", "2026-12-15", {"r1": 0.1}, "t0"), ("live", "2026-12-16", {"r1": 0.2}, "t1"),
+                                ("other", "2026-12-14", {"r1": 9.0}, "t")],
+            "news_features": [("live", "2026-12-15", {"mkt_sent_h5": -0.3}, "t2"), ("other", "2026-12-16", {"x": 1}, "t")],
+        })
+        got = joined_features(conn, "live", ["2026-12-14", "2026-12-15", "2026-12-16"])
+        self.assertEqual(got, [{"date": "2026-12-15", "features": {"r1": 0.1, "mkt_sent_h5": -0.3}, "feature_at": "t2"}])
+        self.assertEqual(joined_features(conn, "live", []), [])
+
 
 if __name__ == "__main__":
     unittest.main()

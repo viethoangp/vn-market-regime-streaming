@@ -60,6 +60,12 @@ class RegimeModel:
     def features(self) -> list[str]:
         return self.meta["features"]
 
+    @property
+    def track(self) -> str:
+        """Nhánh dự báo: "price" (chỉ feature giá, model chính, mặc định với model cũ không ghi track) hoặc "full"
+        (giá + sự kiện + sentiment + entity từ tin, chạy song song để minh họa)."""
+        return self.meta.get("track", "price")
+
     def decide(self, proba: np.ndarray) -> list[str]:
         """Nhãn từ xác suất: argmax (cách chọn của v1)."""
         return [CLASSES[i] for i in np.asarray(proba).argmax(axis=1)]
@@ -109,6 +115,7 @@ class TwoStageModel:
     model_id = RegimeModel.model_id
     horizon = RegimeModel.horizon
     features = RegimeModel.features
+    track = RegimeModel.track
 
     def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
         missing = [f for f in self.features if f not in x.columns]
@@ -177,9 +184,11 @@ def cached_models(model_dir: Path = MODEL_DIR) -> dict[str, RegimeModel | TwoSta
     return _CACHE[key]
 
 
-def latest_for(models: dict, horizon: int):
-    """Model mới nhất (trained_at) của một horizon: cùng quy tắc với serving.regime_api.pick_model khi không chỉ định."""
-    cands = [m for m in models.values() if m.horizon == horizon]
+def latest_for(models: dict, horizon: int, track: str = "price"):
+    """Model mới nhất (trained_at) của một horizon trong một nhánh (track): cùng quy tắc với
+    serving.regime_api.pick_model khi không chỉ định model_id. Mặc định nhánh "price", nên thêm model "full" không làm
+    đổi model chính."""
+    cands = [m for m in models.values() if m.horizon == horizon and m.track == track]
     if not cands:
-        raise KeyError(f"không có model cho H={horizon}")
+        raise KeyError(f"không có model cho H={horizon}, track={track}")
     return max(cands, key=lambda m: m.meta["trained_at"])

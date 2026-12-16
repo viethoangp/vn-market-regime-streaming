@@ -1,0 +1,20 @@
+{
+  "run": "rp4",
+  "sessions": 42,
+  "news_feature_sessions": 42,
+  "news_forced": 0,
+  "news_feat_max_abs_diff": 1.5882169643322008e-07,
+  "h20": {
+    "model_id": "lgbm-h20-regime-v1-full-v1",
+    "n": 42,
+    "proba_max_abs_diff": 0.0,
+    "label_match": 42
+  },
+  "h5": {
+    "model_id": "lgbm-h5-regime-v1-full-v1",
+    "n": 42,
+    "proba_max_abs_diff": 0.0,
+    "label_match": 42
+  },
+  "ok": true
+}
