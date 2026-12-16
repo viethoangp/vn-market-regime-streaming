@@ -25,3 +25,33 @@ class ReplayTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WatermarkTest(unittest.TestCase):
+    """Mốc watermark phải vào TỪNG partition của topic tin (Kafka không giữ thứ tự giữa các partition)."""
+
+    def test_watermark_goes_to_every_partition(self):
+        from types import SimpleNamespace
+
+        from ingest.replay import WATERMARK_KEY, Sender
+
+        sent = []
+
+        class FakeProducer:
+            def produce(self, topic, key, value, on_delivery, **kw):
+                sent.append((topic, key, kw.get("partition"), value))
+
+            def poll(self, _):
+                return 0
+
+            def list_topics(self, topic, timeout):
+                return SimpleNamespace(topics={topic: SimpleNamespace(partitions={0: None, 1: None, 2: None})})
+
+        tx = Sender.__new__(Sender)
+        tx.p, tx.errors, tx.n = FakeProducer(), [], 0
+        tx.send("t.news.raw", "h1", {"type": "news"})
+        tx.watermark("t.news.raw", "2026-10-01T15:00:00+07:00")
+        marks = [s for s in sent if s[1] == WATERMARK_KEY]
+        self.assertEqual(sorted(m[2] for m in marks), [0, 1, 2])
+        self.assertTrue(all('"watermark"' in m[3] and "2026-10-01T15:00:00+07:00" in m[3] for m in marks))
+        self.assertEqual(sent[0][1], "h1")          # tin gửi trước mốc

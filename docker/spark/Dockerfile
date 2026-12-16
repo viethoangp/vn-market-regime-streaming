@@ -18,3 +18,5 @@ RUN set -eu; echo 'print("ok")' > /tmp/noop.py; \
 WORKDIR /app
 COPY requirements-extra.txt /tmp/requirements-extra.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-extra.txt
+# LightGBM (forecast_job --mode embedded) cần OpenMP runtime. Lớp riêng ở cuối để không phải build lại các lớp trên.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*

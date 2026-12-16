@@ -1,3 +1,15 @@
 # Thư viện thêm cho job dự báo (gọi FastAPI, ghi TimescaleDB). Tách riêng để không phải build lại lớp pyspark.
 requests==2.34.2
 psycopg[binary]==3.3.9
+# Model tin chạy embedded trong Spark (streaming/news_enrich_job.py): ONNX fp32 trên CPU, tokenizer PhoBERT, tách từ pyvi.
+# Cùng phiên bản với requirements-ml.txt (không cần torch).
+onnxruntime==1.32.0
+transformers==5.27.1
+tokenizers==0.23.3
+huggingface-hub==2.7.0
+pyvi==0.1.1
+scikit-learn==1.9.1
+sklearn-crfsuite==0.5.0
+python-crfsuite==0.9.12
+# Model regime chạy embedded trong Spark (streaming/forecast_job.py --mode embedded); cùng phiên bản với docker/api.
+lightgbm==4.7.0

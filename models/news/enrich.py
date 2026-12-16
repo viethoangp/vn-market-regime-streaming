@@ -110,6 +110,18 @@ class TorchScorer(OnnxScorer):
         return out[k].float().cpu().numpy()
 
 
+_CACHE: dict = {}
+
+
+def cached_scorer(model_dir: Path, threads: int | None = None) -> tuple[OnnxScorer, object]:
+    """(OnnxScorer, linker) nạp một lần cho mỗi tiến trình. Job Spark gọi hàm này trong mapInPandas: Python worker của
+    executor được dùng lại giữa các task (spark.python.worker.reuse), nên model khoảng 2 GB RAM chỉ nạp một lần."""
+    key = (str(model_dir), threads)
+    if key not in _CACHE:
+        _CACHE[key] = (OnnxScorer(Path(model_dir), threads=threads), default_linker())
+    return _CACHE[key]
+
+
 def enrich(articles: pd.DataFrame, scorer: OnnxScorer, linker=None) -> pd.DataFrame:
     """articles: cột url_hash, title, sapo (+ các cột khác giữ nguyên). -> thêm event, group, event_conf, mkt_sent,
     ticker_sents, is_market, model_id."""

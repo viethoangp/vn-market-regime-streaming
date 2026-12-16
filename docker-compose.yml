@@ -12,6 +12,14 @@ x-spark: &spark
     - ./features:/app/features:ro
     - ./ingest:/app/ingest:ro
     - ./streaming:/app/streaming:ro
+    # model tin chạy embedded (streaming/news_enrich_job.py): code + dữ liệu tham chiếu, chỉ đọc
+    - ./models:/app/models:ro
+    - ./labeling:/app/labeling:ro
+    - ./eval:/app/eval:ro
+    - ./data/models/news:/app/data/models/news:ro
+    - ./data/models/regime:/app/data/models/regime:ro   # model regime cho forecast_job --mode embedded
+    - ./data/raw/stock_list.csv:/app/data/raw/stock_list.csv:ro
+    - ./data/processed/entities:/app/data/processed/entities:ro
     - spark-data:/spark-data        # checkpoint, dùng chung giữa driver và executor
   environment:
     TSDB_HOST: timescaledb
@@ -64,8 +72,10 @@ services:
 
   spark-worker:
     <<: *spark
-    command: ["spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "4", "--memory", "2g", "--webui-port", "8081", "spark://spark-master:7077"]
-    mem_limit: 3g
+    # --memory: tổng heap executor cấp được (mỗi job một executor JVM). Python worker chạy model tin (khoảng 2 GB mỗi
+    # task chạy song song) nằm ngoài heap nhưng trong mem_limit của container.
+    command: ["spark-class", "org.apache.spark.deploy.worker.Worker", "--cores", "8", "--memory", "3g", "--webui-port", "8081", "spark://spark-master:7077"]
+    mem_limit: 6g
     depends_on:
       spark-master: {condition: service_healthy}
 

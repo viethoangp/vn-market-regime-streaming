@@ -4,6 +4,9 @@ Mỗi phiên giao dịch d được phát theo thứ tự:
   1. tin (news.raw) đăng sau lúc đóng cửa phiên trước và trước 15:00 phiên d, theo giờ đăng
   2. nến EOD của mọi mã trong phiên d (market.bars, key = mã)
   3. một bản ghi đóng phiên (market.bars, key = "__close__", type = session_close, n_bars = số nến của phiên)
+  Sau tin của mỗi phiên còn có một mốc watermark (type = watermark, event_time = 15:00 phiên d) gửi vào TỪNG partition
+  của news.raw (thêm 16/12): Kafka không giữ thứ tự giữa các partition, nên job feature tin chỉ tính phiên d khi mốc
+  của mọi partition đã qua 15:00 phiên d (streaming/news_enrich_job.py, streaming/news_features_job.py).
 Job Spark chỉ tính feature cho phiên d khi đã nhận đủ n_bars nến, nên thứ tự giữa các partition không quan trọng.
 
 - Giai đoạn khởi động (--warmup-sessions phiên trước --start) phát nhanh nhất có thể, không gồm tin,
@@ -31,6 +34,7 @@ BOOTSTRAP = "localhost:9094"
 BAR_COLS = ["ticker", "date", "open", "high", "low", "close", "volume", "value", "no_trade", "suspect_jump"]
 NEWS_COLS = ["source", "category", "url_hash", "url", "title", "sapo", "published_at", "time_precision"]
 CLOSE_KEY = "__close__"
+WATERMARK_KEY = "__watermark__"
 CLOSE_TIME = "15:00"
 
 
@@ -40,16 +44,20 @@ class Topics:
     news: str
     features: str
     forecast: str
+    news_enriched: str
+    news_features: str
 
     @classmethod
     def with_prefix(cls, prefix: str) -> "Topics":
-        return cls(f"{prefix}market.bars", f"{prefix}news.raw", f"{prefix}market.features", f"{prefix}regime.forecast")
+        return cls(f"{prefix}market.bars", f"{prefix}news.raw", f"{prefix}market.features", f"{prefix}regime.forecast",
+                   f"{prefix}news.enriched", f"{prefix}news.features")
 
 
 def ensure_topics(topics: Topics, partitions: int = 3) -> None:
     admin = AdminClient({"bootstrap.servers": BOOTSTRAP})
     existing = admin.list_topics(timeout=10).topics
-    new = [NewTopic(t, partitions, 1) for t in (topics.bars, topics.news, topics.features, topics.forecast)
+    new = [NewTopic(t, partitions, 1) for t in (topics.bars, topics.news, topics.features, topics.forecast,
+                                                  topics.news_enriched, topics.news_features)
            if t not in existing]
     for f in admin.create_topics(new).values() if new else []:
         f.result(30)
@@ -108,11 +116,12 @@ class Sender:
         self.errors: list = []
         self.n = 0
 
-    def send(self, topic: str, key: str, value: dict) -> None:
+    def send(self, topic: str, key: str, value: dict, partition: int | None = None) -> None:
+        kw = {} if partition is None else {"partition": partition}
         while True:
             try:
                 self.p.produce(topic, key=key, value=json.dumps(value, ensure_ascii=False),
-                               on_delivery=lambda err, _: self.errors.append(err) if err else None)
+                               on_delivery=lambda err, _: self.errors.append(err) if err else None, **kw)
                 break
             except BufferError:
                 self.p.poll(0.5)
@@ -122,6 +131,15 @@ class Sender:
     def flush(self) -> None:
         if self.p.flush(60) or self.errors:
             raise RuntimeError(f"gửi Kafka lỗi: {self.errors[:3] or 'hết thời gian chờ'}")
+
+    def n_partitions(self, topic: str) -> int:
+        return len(self.p.list_topics(topic, timeout=10).topics[topic].partitions)
+
+    def watermark(self, topic: str, event_time: str) -> None:
+        """Mốc "mọi tin có event_time <= mốc đã được gửi", gửi vào từng partition (cùng producer nên đứng sau các tin
+        đã gửi trước đó trong partition đó)."""
+        for p in range(self.n_partitions(topic)):
+            self.send(topic, WATERMARK_KEY, {"type": "watermark", "event_time": event_time}, partition=p)
 
 
 def replay(start: str, end: str, warmup: int, session_seconds: float, prefix: str, with_news: bool) -> dict:
@@ -151,6 +169,8 @@ def replay(start: str, end: str, warmup: int, session_seconds: float, prefix: st
             if gap:
                 tx.p.poll(0)
                 time.sleep(gap)
+        if with_news:
+            tx.watermark(topics.news, close_time(d).isoformat())
         day = by_date[d].to_dict("records")
         for r in day:
             tx.send(topics.bars, r["ticker"], _bar_msg(r))

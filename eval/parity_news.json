@@ -1,0 +1,42 @@
+{
+  "checked_at": "2026-12-15T19:09:13Z",
+  "prefix": "rp2.",
+  "start": "2026-10-01",
+  "end": "2026-11-30",
+  "atol_sent": 0.0001,
+  "atol_feat": 0.0001,
+  "enrich": {
+    "n_offline": 6946,
+    "n_stream": 6946,
+    "n_common": 6946,
+    "missing_in_stream": 0,
+    "extra_in_stream": 0,
+    "event_equal": 1.0,
+    "group_equal": 1.0,
+    "tickers_equal": 1.0,
+    "is_market_equal": 1.0,
+    "mkt_sent_max_abs_diff": 0.0,
+    "ticker_sent_max_abs_diff": 0.0,
+    "offline_seconds": 498.6,
+    "vs_torch_gpu_table": {
+      "n": 6946,
+      "event_equal": 1.0,
+      "mkt_sent_max_abs_diff": 6.839632987976074e-06
+    },
+    "stream_latency_s": {
+      "p50": 1433.6368,
+      "p95": 1439.16902,
+      "enrich_ms_per_article_median": 215.7769735063982,
+      "n_workers": 2
+    }
+  },
+  "features": {
+    "n_sessions": 42,
+    "n_stream": 42,
+    "n_missing": 0,
+    "max_abs_diff": 1.6653345369377348e-16,
+    "nan_equal": true,
+    "n_forced": 0
+  },
+  "ok": true
+}
