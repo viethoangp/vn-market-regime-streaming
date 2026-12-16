@@ -18,6 +18,11 @@ Chạy:
     .venv/bin/python -m labeling.silver --print-prompt
     .venv/bin/python -m labeling.silver --limit 50        # chạy thử
     .venv/bin/python -m labeling.silver                   # chạy hết mẫu (khoảng 10–11 giờ với 10 nghìn bài)
+    .venv/bin/python -m labeling.silver --gold            # cùng prompt, gán 200 bài gold (để chấm LLM trên gold)
+
+Chế độ --gold (thêm 16/12): đầu vào là đúng 200 bài gold của cách A (GOLD200_PATH: 50 bài trùng + 150 bài gold đầu
+tiên theo thứ tự app), kết quả ở data/labeling/llm_gold/<guideline_version>__<prompt_id>__gold200.jsonl. Không ghi vào
+data/labeling/annotations/ (app gán nhãn đọc thư mục đó). Người gán không mở file này tới khi gán xong.
 """
 from __future__ import annotations
 
@@ -45,6 +50,8 @@ SAMPLE_PATH = LABELING_DIR / "silver_sample_v1.csv"
 GUIDELINE_PATH = LABELING_DIR / "guideline.md"
 ALIASES_PATH = LABELING_DIR / "aliases.json"
 OUT_DIR = DATA_DIR / "labeling" / "silver"
+GOLD_OUT_DIR = DATA_DIR / "labeling" / "llm_gold"
+GOLD200_PATH = DATA_DIR / "labeling" / "second" / "gold200_input.jsonl"
 N_SAMPLE = 12000          # dư so với 10 nghìn để bù bài lỗi / dừng sớm
 PROMPT_NAME = "silver-p1"
 MODEL = os.getenv("SILVER_MODEL", "qwen2.5:7b-instruct-q4_K_M")
@@ -236,18 +243,31 @@ def label_one(row, system: str, fmt: dict, catalog: dict, schema: dict, call=cal
     return {"parsed": parsed, "attempts": attempts, "latency_s": round(time.monotonic() - t0, 3)}
 
 
-def run(limit: int | None, url: str, model: str) -> Path:
+def gold_sample() -> pd.DataFrame:
+    """200 bài gold (cách A) theo đúng thứ tự trong app; phải nằm trong pool gold."""
+    rows = [json.loads(line) for line in GOLD200_PATH.open(encoding="utf-8") if line.strip()]
+    df = pd.DataFrame(rows)[["i", "url_hash"]].rename(columns={"i": "order"})
+    pool = set(pd.read_csv(POOL_PATH, dtype={"url_hash": str})["url_hash"])
+    assert set(df["url_hash"]) <= pool and len(df) == df["url_hash"].nunique() == 200, "danh sách gold200 không hợp lệ"
+    return df
+
+
+def run(limit: int | None, url: str, model: str, gold: bool = False) -> Path:
     schema, stocks = load_schema(), load_stocks()
     catalog = build_catalog(schema, stocks)
     system = build_prompt(schema, stocks, guideline_text())
     pid = prompt_id(system)
-    out = OUT_DIR / f"{schema['guideline_version']}__{pid}.jsonl"
+    out_dir = GOLD_OUT_DIR if gold else OUT_DIR
+    out = out_dir / f"{schema['guideline_version']}__{pid}{'__gold200' if gold else ''}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / f"{pid}.prompt.txt").write_text(system, encoding="utf-8")       # lưu prompt cạnh kết quả
+    (out_dir / f"{pid}.prompt.txt").write_text(system, encoding="utf-8")       # lưu prompt cạnh kết quả
 
-    sample = pd.read_csv(SAMPLE_PATH, dtype={"url_hash": str}).sort_values("order")
-    gold = set(pd.read_csv(POOL_PATH, dtype={"url_hash": str})["url_hash"]) | excluded()
-    assert not (set(sample["url_hash"]) & gold), "mẫu silver lẫn bài gold/ví dụ"
+    if gold:
+        sample = gold_sample().sort_values("order")
+    else:
+        sample = pd.read_csv(SAMPLE_PATH, dtype={"url_hash": str}).sort_values("order")
+        gold_set = set(pd.read_csv(POOL_PATH, dtype={"url_hash": str})["url_hash"]) | excluded()
+        assert not (set(sample["url_hash"]) & gold_set), "mẫu silver lẫn bài gold/ví dụ"
     todo = sample[~sample["url_hash"].isin(done_hashes(out))]
     if limit is not None:
         todo = todo.head(max(0, limit - (len(sample) - len(todo))))
@@ -312,6 +332,7 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="chỉ gán tới khi file kết quả có đủ N bài")
     ap.add_argument("--url", default=OLLAMA_URL)
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--gold", action="store_true", help="gán 200 bài gold (cách A) thay vì mẫu silver")
     args = ap.parse_args()
     if args.make_sample:
         make_sample(args.n_sample)
@@ -322,7 +343,9 @@ def main() -> None:
         print(p)
         print(f"--- prompt_id {prompt_id(p)}, {len(p)} ký tự")
         return
-    summarize(run(args.limit, args.url, args.model))
+    out = run(args.limit, args.url, args.model, gold=args.gold)
+    if not args.gold:          # không in phân bố nhãn gold ra màn hình (giữ gán độc lập cho người gán)
+        summarize(out)
 
 
 if __name__ == "__main__":
