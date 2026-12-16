@@ -8,8 +8,10 @@ Mỗi lượt (2 request tới API Vietcap):
   -> mỗi mã một nến ngày tạm tính (provisional = true) gửi vào <prefix>market.bars, đúng định dạng nến của
      ingest/replay.py, rồi một bản ghi session_snapshot (n_bars, as_of). Bảng giá là số cộng dồn nên mỗi lượt
      thay thế lượt trước; bỏ lỡ vài lượt không sao.
-  Sau 15:00: một lượt chốt (provisional = false) rồi bản ghi session_close như replay. Job Spark
-  streaming/market_features_job.py tính feature của phiên khi nhận session_close (giống replay).
+  Từ 15:30: một lượt chốt (provisional = false) rồi bản ghi session_close như replay. Chốt muộn vì API còn cộng thêm
+  khối lượng/giá trị vào nến ngày của VNINDEX sau 15:00 (16/12/2026: lúc 15:00 thiếu 3,9 % so với EOD); lượt chốt chỉ
+  gửi khi khối lượng và giá trị VNINDEX giống lượt đọc trước đó (cách --interval giây), quá FINAL_DEADLINE (16:00) thì chốt
+  luôn. Job Spark streaming/market_features_job.py tính feature của phiên khi nhận session_close (giống replay).
 
 Làm sạch giống features/clean_eod.py: value của cổ phiếu = close × volume; volume = 0 -> no_trade (giá lấy giá tham chiếu);
 |log(close / close phiên trước)| > 0,16 -> suspect_jump. Giá phiên trước lấy từ data/processed/eod/eod.parquet.
@@ -49,7 +51,9 @@ JUMP_LOG_RET = 0.16              # như features/clean_eod.py
 MILLION_VND_MAX = 1e10
 # Giờ máy (giờ VN) dùng để hẹn lịch: chụp trong hai đợt khớp lệnh (thêm 1 phút cho lệnh trễ), chốt sau 15:00.
 WINDOWS = [(dtime(9, 0), dtime(11, 31)), (dtime(13, 0), dtime(14, 46))]
-FINAL_AT = dtime(15, 0)
+SESSION_END = dtime(15, 0)       # hết giờ giao dịch (khớp lệnh + thỏa thuận)
+FINAL_AT = dtime(15, 30)         # bắt đầu thử chốt
+FINAL_DEADLINE = dtime(16, 0)    # tới giờ này số liệu VNINDEX vẫn đổi: chốt luôn, ghi cảnh báo
 NO_SESSION_AFTER = dtime(9, 45)  # tới giờ này VNINDEX vẫn chưa có nến hôm nay: coi như ngày nghỉ
 log = logging.getLogger("live_bars")
 
@@ -196,13 +200,14 @@ class LiveBars:
         self.tickers = set(pd.read_csv(RAW_DIR / "stock_list.csv")["ticker"])
         self.day: date | None = None
         self.last_as_of: str | None = None
+        self.final_probe: tuple | None = None   # (volume, value_api) VNINDEX ở lượt thử chốt trước
 
     def start_day(self, today: date) -> None:
         """Đầu mỗi ngày: đọc lại eod.parquet (daily update có thể vừa cập nhật), gửi bù lịch sử, tính giá phiên trước."""
         self.eod = load_bars()
         past = self.eod[self.eod["date"] < pd.Timestamp(today)]
         self.prev = past.sort_values("date").groupby("ticker")["close"].last().to_dict()
-        self.day, self.last_as_of = today, None
+        self.day, self.last_as_of, self.final_probe = today, None, None
         n = send_history(self.tx, self.topics, self.eod, self.st, today)
         last_eod = self.eod["date"].max().date()
         log.info("lịch sử: gửi %d phiên warmup, eod.parquet tới %s, đã gửi tới %s", n, last_eod,
@@ -210,13 +215,23 @@ class LiveBars:
         if (today - last_eod).days > 4:
             log.warning("eod.parquet chỉ tới %s: chạy daily update trước, nếu không feature hôm nay thiếu phiên", last_eod)
 
-    def tick(self, today: date, final: bool) -> str:
-        """Một lượt chụp. Trả về: no_session_yet / unchanged / sent / closed."""
+    def tick(self, today: date, final: bool, force: bool = False) -> str:
+        """Một lượt chụp. Trả về: no_session_yet / unchanged / settling / sent / closed.
+
+        Lượt chốt (final) chỉ gửi khi khối lượng và giá trị VNINDEX không đổi so với lượt thử chốt trước, trừ khi force."""
         if self.st.get("closed") == today.isoformat():
             return "closed"
         index_day = fetch_index_day()
         if index_day is None or index_day["date"] != today:
             return "no_session_yet"
+        if final:
+            probe = (index_day["volume"], index_day["value_api"])
+            if probe != self.final_probe and not force:
+                log.info("chờ số liệu VNINDEX ổn định: volume %s, value %s", *probe)
+                self.final_probe = probe
+                return "settling"
+            if probe != self.final_probe:
+                log.warning("tới %s số liệu VNINDEX vẫn đổi, chốt luôn: volume %s", FINAL_DEADLINE, probe[0])
         board = fetch_board(sorted(self.tickers))
         bars, as_of = board_to_bars(board, index_day, today, self.prev, self.tickers)
         self._save_raw(today, board, index_day, as_of)
@@ -278,7 +293,7 @@ def run(args) -> None:
             elif ph == "wait_final":
                 wait = seconds_until(now, FINAL_AT)
             else:
-                res = lb.tick(today, final=(ph == "final"))
+                res = lb.tick(today, final=(ph == "final"), force=now.time() >= FINAL_DEADLINE)
                 if res == "no_session_yet" and (ph == "final" or now.time() >= NO_SESSION_AFTER):
                     log.info("%s: VNINDEX không có nến hôm nay, coi như ngày nghỉ", today)
                     res = "closed"

@@ -9,6 +9,11 @@
   tốt hơn trang lọc theo ngày, nên được giữ khi trang lọc theo ngày gặp lại cùng URL.
 - Message Kafka cùng định dạng với ingest/replay.py: type = news, các cột lớp 1, event_time = giờ đăng (lấy từ nguồn).
 - XML gốc của lần đọc có bài mới được lưu nén ở data/raw/news/listing_html/<source>/rss_<chuyên mục>/.
+- Mốc watermark (thêm 16/12, như replay): sau mỗi lượt đọc mà mọi feed đều đọc được, gửi mốc tới mọi partition của
+  news.raw với event_time = giờ máy chủ nguồn (header Date của phản hồi RSS, lấy min các feed) trừ WATERMARK_LAG, nghĩa là
+  "mọi bài đăng trước mốc này đã được gửi". Job feature tin (streaming/news_features_job.py) nhờ đó biết lúc tính feature
+  của phiên d (mốc >= 15:00 phiên d) mà không phải chờ hết thời gian. WATERMARK_LAG chừa thời gian bài mới xuất hiện trên
+  RSS chậm hơn giờ đăng. Feed nào lỗi thì lượt đó không gửi mốc.
 
 Chạy (Kafka phải đang chạy; dừng bằng Ctrl+C, chạy lại lúc nào cũng được):
     .venv/bin/python -m ingest.live_news [--interval 90] [--once]
@@ -17,7 +22,7 @@ import argparse
 import logging
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 from bs4 import BeautifulSoup
@@ -26,6 +31,7 @@ from ingest.config import LOG_DIR
 from ingest.crawl_news import TZ, Fetcher, Store, norm_url, now_iso, save_html, url_hash
 from ingest.replay import Sender, Topics, ensure_topics
 
+WATERMARK_LAG = timedelta(minutes=10)
 FEEDS = [  # (source, category như lớp 1, URL)
     ("cafef", "chung-khoan", "https://cafef.vn/thi-truong-chung-khoan.rss"),
     ("cafef", "vi-mo-dau-tu", "https://cafef.vn/vi-mo-dau-tu.rss"),
@@ -67,17 +73,32 @@ def news_msg(r: dict) -> dict:
     return {"type": "news", **{k: r.get(k) for k in NEWS_FIELDS}, "event_time": r["published_at"]}
 
 
+def server_time(resp) -> datetime | None:
+    """Giờ máy chủ nguồn (header Date), theo giờ VN; None nếu thiếu."""
+    d = resp.headers.get("Date")
+    return parsedate_to_datetime(d).astimezone(TZ) if d else None
+
+
+def watermark_time(times: list) -> datetime | None:
+    """Mốc của một lượt đọc: None nếu có feed lỗi hoặc thiếu giờ máy chủ, ngược lại min(giờ máy chủ) - WATERMARK_LAG."""
+    if not times or any(t is None for t in times):
+        return None
+    return min(times) - WATERMARK_LAG
+
+
 def poll_once(fx: Fetcher, stores: dict[str, Store], tx: Sender, topic: str) -> dict[str, int]:
-    counts = {}
+    counts, times = {}, []
     tx.errors.clear()  # lỗi của lượt trước đã được ghi log
     for source, category, url in FEEDS:
         key = f"{source}/{category}"
         try:
-            xml = fx.get(url)
+            resp = fx.fetch(url)
+            xml = resp.text
             recs = parse_rss(xml, source, category, url)
         except Exception as e:  # một feed lỗi không làm dừng các feed khác
             log.error("%s: %s", key, e)
             counts[key] = -1
+            times.append(None)
             continue
         if not recs:
             log.warning("%s: RSS không có bài nào (%d byte)", key, len(xml))
@@ -91,6 +112,11 @@ def poll_once(fx: Fetcher, stores: dict[str, Store], tx: Sender, topic: str) -> 
             save_html(source, f"rss_{category}", "rss", xml)
             store.add_new(fresh)
         counts[key] = len(fresh)
+        times.append(server_time(resp))
+    wm = watermark_time(times)
+    if wm is not None:              # sau khi mọi bài của lượt đã gửi và flush
+        tx.watermark(topic, wm.isoformat())
+        tx.flush()
     return counts
 
 

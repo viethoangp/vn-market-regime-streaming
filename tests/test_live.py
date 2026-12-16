@@ -8,7 +8,7 @@ from unittest import mock
 
 from ingest import crawl_news
 from ingest.live_bars import TZ, bar_msg, board_to_bars, phase
-from ingest.live_news import parse_rss
+from ingest.live_news import WATERMARK_LAG, parse_rss, server_time, watermark_time
 
 RSS = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>x</title>
 <item><title><![CDATA[VNM chia cổ tức]]></title>
@@ -39,6 +39,18 @@ class LiveNewsTest(unittest.TestCase):
         self.assertEqual(r["published_at"], "2026-12-14T09:05:00+07:00")  # năm 2 chữ số -> 2026
         self.assertEqual(r["sapo"], "Sapo của bài.")
         self.assertEqual((r["time_precision"], r["via"]), ("minute", "rss"))
+
+    def test_watermark_from_server_time(self):
+        class Resp:
+            def __init__(self, date):
+                self.headers = {"Date": date} if date else {}
+        t1 = server_time(Resp("Wed, 16 Dec 2026 08:12:00 GMT"))
+        t2 = server_time(Resp("Wed, 16 Dec 2026 08:13:30 GMT"))
+        self.assertEqual(t1.isoformat(), "2026-12-16T15:12:00+07:00")
+        self.assertEqual(watermark_time([t2, t1]), t1 - WATERMARK_LAG)
+        self.assertIsNone(watermark_time([t1, None]))           # một feed lỗi hoặc thiếu header: không gửi mốc
+        self.assertIsNone(watermark_time([]))
+        self.assertIsNone(server_time(Resp(None)))
 
     def test_store_two_processes_no_duplicates(self):
         with tempfile.TemporaryDirectory() as d:
@@ -94,8 +106,28 @@ class LiveBarsTest(unittest.TestCase):
         at = lambda h, m, d=14: datetime(2026, 12, d, h, m, tzinfo=TZ)  # noqa: E731  (14/12/2026 là thứ Hai)
         self.assertEqual([phase(at(8, 59)), phase(at(9, 0)), phase(at(11, 30)), phase(at(11, 31)),
                           phase(at(13, 0)), phase(at(14, 45)), phase(at(14, 50)), phase(at(15, 0)),
-                          phase(at(10, 0, d=13))],
-                         ["pre", "open", "open", "lunch", "open", "open", "wait_final", "final", "closed"])
+                          phase(at(15, 30)), phase(at(10, 0, d=13))],
+                         ["pre", "open", "open", "lunch", "open", "open", "wait_final", "wait_final", "final",
+                          "closed"])
+
+    def test_final_waits_for_stable_index(self):
+        from ingest import live_bars
+        lb = live_bars.LiveBars.__new__(live_bars.LiveBars)
+        lb.st, lb.final_probe, lb.last_as_of, lb.tickers, lb.prev = {}, None, None, {"FPT"}, {}
+        lb.topics, lb.tx = mock.Mock(), mock.Mock(errors=[])
+        day = date(2026, 12, 16)
+        reads = iter([(100, 5.0), (120, 6.0), (120, 6.0)])
+        index = lambda: dict(zip(("volume", "value_api"), next(reads)), date=day, open=1.0, high=1.0, low=1.0,  # noqa: E731
+                             close=1.0)
+        board = [{"symbol": "FPT", "matchPrice": 1.0, "accumulatedVolume": 1, "referencePrice": 1.0,
+                  "time": "2026-12-16T07:45:00Z"}]
+        with mock.patch.object(live_bars, "fetch_index_day", side_effect=index), \
+                mock.patch.object(live_bars, "fetch_board", return_value=board), \
+                mock.patch.object(lb, "_save_raw"), mock.patch.object(live_bars, "save_state"):
+            got = [lb.tick(day, final=True) for _ in range(3)]
+        self.assertEqual(got, ["settling", "settling", "closed"])
+        closes = [c for c in lb.tx.send.call_args_list if c.args[2].get("type") == "session_close"]
+        self.assertEqual(len(closes), 1)
 
 
 if __name__ == "__main__":
