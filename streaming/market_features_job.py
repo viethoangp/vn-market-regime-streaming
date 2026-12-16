@@ -23,6 +23,8 @@ import pandas as pd
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
+from streaming.common import await_query
+
 from features.market import FEATURES, WINDOW, market_features
 
 MSG_SCHEMA = ("type string, ticker string, date string, open double, high double, low double, close double, volume long, "
@@ -94,6 +96,7 @@ def main() -> None:
     ap.add_argument("--name", default="replay", help="tên lần chạy: thư mục checkpoint và trạng thái")
     ap.add_argument("--once", action="store_true", help="xử lý hết dữ liệu đang có rồi dừng (availableNow)")
     ap.add_argument("--bootstrap", default="kafka:9092")
+    ap.add_argument("--stop-when-idle", type=float, default=0, help="> 0: tự dừng sau N giây không có dữ liệu mới (load test)")
     args = ap.parse_args()
 
     spark = SparkSession.builder.appName(f"market-features-{args.name}").config("spark.sql.shuffle.partitions", "4").getOrCreate()
@@ -128,7 +131,7 @@ def main() -> None:
               .option("startingOffsets", "earliest").option("maxOffsetsPerTrigger", 20000).load())
     w = stream.writeStream.foreachBatch(handle).option("checkpointLocation", f"/spark-data/checkpoints/{args.name}")
     q = (w.trigger(availableNow=True) if args.once else w.trigger(processingTime="2 seconds")).start()
-    q.awaitTermination()
+    await_query(q, args.stop_when_idle)
     spark.stop()
 
 

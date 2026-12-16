@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 exec docker compose exec -T spark-master spark-submit --master spark://spark-master:7077 \
-    --conf spark.executor.memory=1g --conf spark.driver.memory=768m --conf spark.cores.max=2 \
+    --conf spark.executor.memory=512m --conf spark.driver.memory=768m --conf spark.cores.max=1 \
     /app/streaming/forecast_job.py "$@"

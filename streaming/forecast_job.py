@@ -7,8 +7,15 @@
   3. ghi feature và dự báo vào TimescaleDB (bảng chỉ ghi thêm, trùng khóa thì bỏ qua) và ra <prefix>regime.forecast
 API lỗi thì thử lại 3 lần rồi dừng job; chạy lại sẽ tiếp tục từ checkpoint, không mất hay trùng dự báo.
 
+Hai chế độ (--mode), cùng model và cùng quy tắc chọn model (mới nhất theo horizon), để so sánh embedded với served:
+- api (mặc định): driver gửi POST /predict tới FastAPI regime-api (served AI), via = "api"
+- embedded (thêm 16/12): model LightGBM nạp thẳng trong Python worker của executor (mapInPandas, models.regime.artifact,
+  nạp một lần mỗi worker), via = "embedded". latency_ms = thời gian cả bước dự báo trên Spark (gửi xuống executor, dự báo,
+  thu về); server_ms = thời gian riêng phần dự báo trong executor.
+
 Chạy trong container (scripts/run_forecast.sh):
   spark-submit --master spark://spark-master:7077 /app/streaming/forecast_job.py --prefix replay. --name replay [--once]
+      [--mode embedded]
 """
 import argparse
 import json
@@ -20,6 +27,8 @@ import psycopg
 import requests
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+
+from streaming.common import await_query
 
 MSG_SCHEMA = "date string, feature_version string, computed_at string, features map<string,double>"
 CLASSES = ["bull", "bear", "sideways", "high_vol"]
@@ -42,6 +51,32 @@ def post_predict(url: str, horizon: int, rows: list[dict], retries: int = 3) -> 
     raise AssertionError("unreachable")
 
 
+EMB_SCHEMA = ("date string, horizon int, model_id string, label_version string, label string, p_bull double, p_bear double, "
+              "p_sideways double, p_high_vol double, server_ms double")
+MODEL_DIR = os.environ.get("REGIME_MODEL_DIR_SPARK", "/app/data/models/regime")
+
+
+def make_predictor(model_dir: str, horizons: list[int]):
+    def run(it):
+        from models.regime.artifact import cached_models, latest_for
+        models = cached_models(model_dir)
+        for pdf in it:
+            if pdf.empty:
+                continue
+            feats = pd.DataFrame([json.loads(x) for x in pdf["features"]]).astype(float)
+            out = []
+            for h in horizons:
+                m = latest_for(models, h)
+                t0 = time.perf_counter()
+                proba = m.predict_proba(feats)
+                labels = m.decide(proba)
+                ms = (time.perf_counter() - t0) * 1000
+                for d, lab, p in zip(pdf["date"], labels, proba):
+                    out.append((d, h, m.model_id, m.meta["label_version"], lab, *map(float, p), ms))
+            yield pd.DataFrame(out, columns=[c.split(" ")[0] for c in EMB_SCHEMA.split(", ")])
+    return run
+
+
 def db_connect() -> psycopg.Connection:
     return psycopg.connect(host=os.environ["TSDB_HOST"], port=os.environ.get("TSDB_PORT", "5432"), user=os.environ["TSDB_USER"],
                            password=os.environ["TSDB_PASSWORD"], dbname=os.environ["TSDB_DB"], autocommit=False)
@@ -54,8 +89,11 @@ def main() -> None:
     ap.add_argument("--horizons", type=int, nargs="+", default=[20, 5])
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--bootstrap", default="kafka:9092")
+    ap.add_argument("--stop-when-idle", type=float, default=0, help="> 0: tự dừng sau N giây không có dữ liệu mới (load test)")
+    ap.add_argument("--mode", choices=["api", "embedded"], default="api")
     args = ap.parse_args()
     api = os.environ.get("REGIME_API_URL", "http://regime-api:8000")
+    predictor = make_predictor(MODEL_DIR, args.horizons)
 
     spark = SparkSession.builder.appName(f"forecast-{args.name}").config("spark.sql.shuffle.partitions", "2").getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
@@ -73,7 +111,19 @@ def main() -> None:
                      for r in pdf.itertuples()]
         fc_rows, out_msgs, lat = [], [], []
         computed = dict(zip(pdf["date"], pdf["computed_at"]))
-        for h in args.horizons:
+        if args.mode == "embedded":
+            t0 = time.perf_counter()
+            inp = spark.createDataFrame([(r["date"], json.dumps(r["features"])) for r in rows], "date string, features string")
+            res = inp.repartition(1).mapInPandas(predictor, EMB_SCHEMA).toPandas()
+            latency = (time.perf_counter() - t0) * 1000
+            lat = [latency] * len(args.horizons)
+            for p in res.itertuples():
+                pr = {"bull": p.p_bull, "bear": p.p_bear, "sideways": p.p_sideways, "high_vol": p.p_high_vol}
+                fc_rows.append((f"{p.date} {SESSION_CLOSE}", p.date, args.name, int(p.horizon), p.model_id, p.label_version,
+                                p.label, *pr.values(), "embedded", len(rows), latency, p.server_ms, computed.get(p.date)))
+                out_msgs.append((p.date, json.dumps({"date": p.date, "horizon": int(p.horizon), "model_id": p.model_id,
+                                                     "label": p.label, "proba": pr, "run": args.name, "via": "embedded"})))
+        for h in (args.horizons if args.mode == "api" else []):
             res, latency, server = post_predict(api, h, rows)
             lat.append(latency)
             for p in res["predictions"]:
@@ -94,11 +144,18 @@ def main() -> None:
         print(f"batch {batch_id}: {len(rows)} phiên, {len(fc_rows)} dự báo, API "
               + ", ".join(f"H={h} {x:.1f}ms" for h, x in zip(args.horizons, lat)) + f", tổng {time.time() - t_batch:.2f}s", flush=True)
 
+    if args.mode == "embedded":    # nạp model trên executor trước (API cũng nạp model lúc khởi động), so sánh công bằng
+        def warm(it):
+            from models.regime.artifact import cached_models
+            cached_models(MODEL_DIR)
+            yield from it
+        spark.range(1).repartition(1).mapInPandas(warm, "id long").collect()
+
     stream = (spark.readStream.format("kafka").options(**kafka).option("subscribe", in_topic)
               .option("startingOffsets", "earliest").load())
     w = stream.writeStream.foreachBatch(handle).option("checkpointLocation", f"/spark-data/checkpoints/forecast-{args.name}")
     q = (w.trigger(availableNow=True) if args.once else w.trigger(processingTime="2 seconds")).start()
-    q.awaitTermination()
+    await_query(q, args.stop_when_idle)
     spark.stop()
 
 
