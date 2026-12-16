@@ -12,10 +12,16 @@ Nhóm feature:
 - độ rộng: tỷ lệ mã tăng (1 phiên, trung bình 5 phiên), tỷ lệ mã trên MA20/MA50, độ phân tán lợi suất
 
 Độ rộng tính trên danh sách VN100 hiện tại nên có survivorship bias. Cổ phiếu chỉ có từ 2021 nên breadth_ma50 trống ~50 phiên đầu.
+
+Feature thêm ngày 16/12 cho model hai tầng (models/regime/two_stage.py), hàm riêng vol_gap_features, KHÔNG nằm trong
+FEATURES (model v1 và API v1 giữ nguyên 24 cột):
+- vol_gap5, vol_gap20 = log(rv_H(t) / vol_thr_H(t)): biến động hiện tại so với đúng ngưỡng high_vol của nhãn
+  (phân vị VOL_Q của rv_H trong LOOKBACK phiên tới t, chỉ dùng quá khứ; công thức như features/regime_labels.py).
 """
 import numpy as np
 import pandas as pd
 
+from features.regime_labels import LOOKBACK, VOL_Q
 from ingest.config import INDEX_CODES, PROCESSED_DIR
 
 WINDOW = 280          # số phiên quá khứ đủ cho mọi feature (rv20 trong 252 phiên cần 272)
@@ -83,6 +89,26 @@ def market_features(index: pd.DataFrame, stocks: pd.DataFrame) -> pd.DataFrame:
     ix = index.sort_values("date").set_index("date")
     f = index_features(ix).join(breadth_features(stocks, ix.index))
     return f[FEATURES]
+
+
+VOL_GAP_FEATURES = ["vol_gap5", "vol_gap20"]
+
+
+def vol_gap_features(index: pd.DataFrame) -> pd.DataFrame:
+    """index: bảng VNINDEX (cột date, close). Cần LOOKBACK + 20 phiên (272 <= WINDOW)."""
+    c = index.sort_values("date").set_index("date")["close"].astype(float)
+    r = np.log(c).diff()
+    f = pd.DataFrame(index=c.index)
+    for h in (5, 20):
+        rv = _rv(r, h)
+        thr = rv.rolling(LOOKBACK, min_periods=LOOKBACK).quantile(VOL_Q)
+        f[f"vol_gap{h}"] = np.log(rv / thr)
+    return f[VOL_GAP_FEATURES]
+
+
+def load_vol_gap_features() -> pd.DataFrame:
+    eod = pd.read_parquet(PROCESSED_DIR / "eod" / "eod.parquet")
+    return vol_gap_features(eod[eod["ticker"] == "VNINDEX"])
 
 
 def load_market_features() -> pd.DataFrame:

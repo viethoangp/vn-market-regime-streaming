@@ -4,7 +4,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from features.market import FEATURES, MIN_STOCKS, WINDOW, market_features
+from features.market import FEATURES, MIN_STOCKS, VOL_GAP_FEATURES, WINDOW, market_features, vol_gap_features
+from features.regime_labels import regime_labels
 
 
 def fake_market(n_days: int = 420, n_stocks: int = 40) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -49,6 +50,35 @@ class MarketFeatureTest(unittest.TestCase):
     def test_too_few_stocks_gives_nan(self):
         few = self.st[self.st.ticker < f"S{MIN_STOCKS - 1:02d}"]
         self.assertTrue(market_features(self.ix, few)["adv1"].isna().all())
+
+
+class VolGapFeatureTest(unittest.TestCase):
+    """vol_gap dùng đúng ngưỡng high_vol của nhãn, chỉ dùng quá khứ, và WINDOW phiên là đủ (để Spark tính được)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ix, _ = fake_market()
+        cls.full = vol_gap_features(cls.ix)
+
+    def test_matches_label_threshold(self):
+        close = self.ix.set_index("date")["close"]
+        for h in (5, 20):
+            lab = regime_labels(close, h)
+            rv = np.sqrt((np.log(close).diff() ** 2).rolling(h).mean())
+            expect = np.log(rv / lab["vol_thr"])
+            pd.testing.assert_series_equal(self.full[f"vol_gap{h}"], expect, check_names=False)
+
+    def test_window_is_enough_and_no_lookahead(self):
+        self.assertEqual(list(self.full.columns), VOL_GAP_FEATURES)
+        self.assertFalse(self.full.iloc[WINDOW - 1:].isna().any().any())
+        for i in (WINDOW - 1, 350, 419):
+            t = self.full.index[i]
+            cut = vol_gap_features(self.ix.iloc[i - WINDOW + 1:i + 1])
+            np.testing.assert_allclose(cut.loc[t].to_numpy(), self.full.loc[t].to_numpy(), rtol=1e-10)
+        ix = self.ix.copy()
+        t = self.full.index[350]
+        ix.loc[ix.date > t, "close"] *= 3
+        pd.testing.assert_frame_equal(vol_gap_features(ix).loc[:t], self.full.loc[:t])
 
 
 if __name__ == "__main__":
