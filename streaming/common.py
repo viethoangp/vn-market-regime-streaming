@@ -1,5 +1,27 @@
-"""Tiện ích dùng chung cho các job Spark Structured Streaming."""
+"""Tiện ích dùng chung cho các job Spark Structured Streaming (không import pyspark, để test được ngoài Spark)."""
 import time
+
+# Trạng thái của streaming/news_features_job.py (cũng dùng ở scripts/seed_news_state.py)
+NEWS_ART_COLS = ["url_hash", "source", "category", "title", "published_at", "published_date", "time_precision", "event_time",
+                 "event", "group", "event_conf", "mkt_sent", "ticker_sents", "is_market", "model_id", "kafka_ts", "enriched_at",
+                 "enrich_ms", "worker"]
+NEWS_FEATURE_VERSION = "news-v1"
+NEWS_CLOSE = "15:00:00+07:00"
+NEWS_KEEP = 70                     # số phiên lịch sử giữ lại (feature tin nhìn 60 phiên)
+
+
+def trim_state(calendar: list[str], pending: dict, articles):
+    """Bỏ lịch sử cũ của news_features_job: giữ NEWS_KEEP phiên tính tới phiên CHỜ SỚM NHẤT (chưa có chờ: phiên cuối) và
+    mọi phiên sau đó, cùng tin từ phiên đầu được giữ. Lịch gồm cả phiên đang chờ, nên không được giữ theo phiên cuối của
+    lịch: khi nhiều phiên cùng chờ (replay, job chạy lại sau thời gian dừng) sẽ mất lịch sử của các phiên chờ đầu tiên."""
+    if not calendar:
+        return calendar, articles
+    anchor = min(pending) if pending else calendar[-1]
+    i = calendar.index(anchor) if anchor in calendar else len(calendar) - 1
+    keep = calendar[max(0, i - NEWS_KEEP + 1):]
+    if len(articles):
+        articles = articles[articles["published_date"] >= keep[0]].reset_index(drop=True)
+    return keep, articles
 
 
 def await_query(q, idle_seconds: float = 0, poll: float = 2.0) -> None:

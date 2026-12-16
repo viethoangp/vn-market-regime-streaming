@@ -11,7 +11,9 @@ Mỗi micro-batch (foreachBatch, xử lý trên driver bằng pandas vì cần l
   3. với mỗi phiên sẵn sàng theo thứ tự: gọi đúng features.events.news_features trên tin của các phiên tới d (cùng hàm với
      offline, có parity test), ghi <prefix>news.features và TimescaleDB (news_features)
 Trạng thái (tin, lịch, phiên chờ, watermark) lưu ở /spark-data/state/news-<name>/ nên dừng rồi chạy lại vẫn tiếp tục đúng.
-Chỉ giữ tin của NEWS_WINDOW + 10 phiên gần nhất (feature chỉ nhìn 60 phiên).
+Lịch sử: feature nhìn 60 phiên trước, nên một lần chạy mới (live, replay) nên nạp sẵn trạng thái từ bảng tin đã gán nhãn
+offline bằng scripts/seed_news_state.py (như job feature giá nạp sẵn phiên warmup); không nạp thì các phiên đầu thiếu lịch sử.
+Chỉ giữ tin của 70 phiên tính tới phiên chờ sớm nhất (streaming.common.trim_state; feature chỉ nhìn 60 phiên).
 
 Chạy trong container (scripts/run_news_features.sh):
   spark-submit ... /app/streaming/news_features_job.py --prefix rp2. --name rp2 [--once]
@@ -27,15 +29,10 @@ import psycopg
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
-from streaming.common import await_query
-
 from features.events import FEATURES, NEWS_WINDOW, load_weights, news_features
+from streaming.common import (NEWS_ART_COLS as ART_COLS, NEWS_CLOSE as CLOSE, NEWS_FEATURE_VERSION as FEATURE_VERSION,
+                              await_query, trim_state)
 
-ART_COLS = ["url_hash", "source", "category", "title", "published_at", "published_date", "time_precision", "event_time",
-            "event", "group", "event_conf", "mkt_sent", "ticker_sents", "is_market", "model_id", "kafka_ts", "enriched_at",
-            "enrich_ms", "worker"]
-FEATURE_VERSION = "news-v1"
-CLOSE = "15:00:00+07:00"
 DDL = """
 CREATE TABLE IF NOT EXISTS news_enriched (
     ts timestamptz NOT NULL, run text NOT NULL, url_hash text NOT NULL, source text, title text,
@@ -84,10 +81,7 @@ class State:
         return min(pd.Timestamp(v) for v in self.marks.values())
 
     def trim(self) -> None:
-        keep = self.calendar[-(NEWS_WINDOW + 10):]
-        if keep and len(self.articles):
-            self.articles = self.articles[self.articles["published_date"] >= keep[0]].reset_index(drop=True)
-        self.calendar = keep
+        self.calendar, self.articles = trim_state(self.calendar, self.pending, self.articles)
 
 
 def main() -> None:
