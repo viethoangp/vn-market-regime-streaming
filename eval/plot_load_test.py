@@ -3,7 +3,8 @@
 Ra 4 file PNG trong eval/figures/:
   load_latency.png     độ trễ p50/p95 theo mức tải (1x, 10x, 100x): gán nhãn tin, feature tin, nhánh giá
   load_throughput.png  tốc độ tin vào so với thông lượng xử lý theo mức tải
-  load_threads.png     1 worker 2 luồng ONNX so với 4 luồng (tải 10x)
+  load_scaling.png     cùng tải 10x: 1 worker × 2 luồng, 1 worker × 4 luồng (scale-up), 2 worker × 2 luồng (scale-out)
+  load_workers.png     1 so với 2 worker gán nhãn tin ở tải 10x và 100x
   load_forecast.png    forecast embedded trong Spark so với gọi API (tải 10x)
 
 Chạy:
@@ -22,7 +23,9 @@ from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 LOADS = ["1x", "10x", "100x"]
 BASE = "p1t2-api-r2"                 # cấu hình chuẩn: 1 partition, 2 luồng ONNX, forecast qua API
-THREADS = {"2 luồng": "lt-10x-p1t2-api-r2", "4 luồng": "lt-10x-p1t4-api-r2"}
+SCALING = {"1 worker\n× 2 luồng": "lt-10x-p1t2-api-r2", "1 worker\n× 4 luồng": "lt-10x-p1t4-api-r2",
+           "2 worker\n× 2 luồng": "lt-10x-p2t2-api-r2"}
+WORKER_LOADS = ["10x", "100x"]
 FORECAST = {"Served (API)": "lt-10x-p1t2-api-r2", "Embedded (Spark)": "lt-10x-p1t2-embedded-r2"}
 
 # Bảng màu tham chiếu (slot 1, 2 của bảng categorical) + mực chữ và lưới.
@@ -81,7 +84,7 @@ def fig_latency(df, out):
     axes[0].legend(loc="upper left")
     fig.suptitle("Độ trễ theo mức tải: 1 worker gán nhãn tin, 2 luồng ONNX, 10 phiên, 1.679 tin",
                  x=0.01, ha="left", fontsize=12, color=TEXT)
-    fig.text(0.01, -0.04, "Mức tải = tốc độ phát lại so với thời gian thực (1x ≈ 2,8 tin/s). "
+    fig.text(0.01, -0.04, "Mức tải: 1x = 60 giây mỗi phiên (≈ 2,8 tin/s), 10x và 100x nhanh gấp 10 và 100 lần. "
              "Nhánh giá có thang riêng: không bị nhánh tin kéo chậm.", fontsize=8.5, color=TEXT2)
     fig.tight_layout()
     fig.savefig(out / "load_latency.png")
@@ -103,10 +106,10 @@ def fig_throughput(df, out):
     plt.close(fig)
 
 
-def fig_threads(df, out):
-    rows = df.loc[list(THREADS.values())]
-    cats = list(THREADS)
-    fig, axes = plt.subplots(1, 3, figsize=(11, 3.6))
+def fig_scaling(df, out):
+    rows = df.loc[list(SCALING.values())]
+    cats = list(SCALING)
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.9))
     bars(axes[0], cats, [("thông lượng", P50, rows["news_throughput"])])
     axes[0].set_title("Thông lượng (tin/s)", loc="left")
     bars(axes[1], cats, [("ms/bài", P50, rows["enrich_ms_per_article_median"])])
@@ -114,10 +117,31 @@ def fig_threads(df, out):
     bars(axes[2], cats, [("p50", P50, rows["enrich_lat_p50_s"]), ("p95", P95, rows["enrich_lat_p95_s"])])
     axes[2].set_title("Độ trễ gán nhãn (giây)", loc="left")
     axes[2].legend(loc="upper right")
-    fig.suptitle("1 worker, 2 luồng ONNX so với 4 luồng (tải 10x, 27,8 tin/s vào)", x=0.01, ha="left",
+    fig.suptitle("Scale-up (thêm luồng) và scale-out (thêm worker), tải 10x (27,8 tin/s vào)", x=0.01, ha="left",
                  fontsize=12, color=TEXT)
+    fig.text(0.01, -0.05, "Cả 3 cấu hình chạy trên cùng một máy 8 nhân. 2 worker × 2 luồng dùng cùng 4 luồng như "
+             "1 worker × 4 luồng: mỗi bài chậm hơn vì hai worker tranh CPU, nhưng tổng thông lượng gần bằng.",
+             fontsize=8.5, color=TEXT2)
     fig.tight_layout()
-    fig.savefig(out / "load_threads.png")
+    fig.savefig(out / "load_scaling.png")
+    plt.close(fig)
+
+
+def fig_workers(df, out):
+    one = df.loc[[f"lt-{x}-{BASE}" for x in WORKER_LOADS]]
+    two = df.loc[[f"lt-{x}-p2t2-api-r2" for x in WORKER_LOADS]]
+    cats = [f"{x}\n({fmt(r)} tin/s)" for x, r in zip(WORKER_LOADS, one["news_rate_in"])]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
+    bars(axes[0], cats, [("1 worker", P50, one["news_throughput"]), ("2 worker", P95, two["news_throughput"])])
+    axes[0].set_title("Thông lượng gán nhãn (tin/s)", loc="left")
+    axes[0].legend(loc="upper left")
+    bars(axes[1], cats, [("1 worker", P50, one["enrich_lat_p50_s"]), ("2 worker", P95, two["enrich_lat_p50_s"])])
+    axes[1].set_title("Độ trễ gán nhãn p50 (giây)", loc="left")
+    fig.suptitle("1 so với 2 worker gán nhãn tin (mỗi worker 2 luồng ONNX)", x=0.01, ha="left", fontsize=12, color=TEXT)
+    fig.text(0.01, -0.05, "Tin được chia vào 2 partition Kafka, mỗi worker xử lý một partition và nạp model riêng.",
+             fontsize=8.5, color=TEXT2)
+    fig.tight_layout()
+    fig.savefig(out / "load_workers.png")
     plt.close(fig)
 
 
@@ -147,7 +171,7 @@ def main() -> None:
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     df = load_runs(args.csv)
-    for f in (fig_latency, fig_throughput, fig_threads, fig_forecast):
+    for f in (fig_latency, fig_throughput, fig_scaling, fig_workers, fig_forecast):
         f(df, args.out)
     print("đã ghi", *sorted(p.name for p in args.out.glob("load_*.png")))
 
