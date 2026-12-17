@@ -1,7 +1,7 @@
 """Đánh giá entity linking bằng từ điển (features/entities.py) trên tiêu đề + sapo.
 
 Tập đối chiếu: các đối tượng loại "ticker" (mã VN100) của một bộ nhãn:
-- gold   : data/labeling/annotations/*.jsonl, set = gold (chỉ số chính, khi gán xong)
+- gold   : data/labeling/annotations/*.jsonl, set = gold; hoặc file gold sau phân xử qua --gold-file (chỉ số chính)
 - trial  : cùng file, set = trial (30 bài gán thử, chỉ để tham khảo)
 - silver : file silver của LLM (status ok)
 Bộ nhãn chỉ ghi tối đa 3 đối tượng chính của bài, còn linker tìm mọi mã được nhắc tới, nên:
@@ -9,6 +9,7 @@ Bộ nhãn chỉ ghi tối đa 3 đối tượng chính của bài, còn linker 
 - precision so với bộ nhãn là cận dưới (mã linker tìm thấy nhưng bộ nhãn không chọn chưa chắc là sai).
 
 Chạy: .venv/bin/python -m eval.entity_linking [--set trial silver gold] [--show-misses 20]
+      .venv/bin/python -m eval.entity_linking --set gold --gold-file data/labeling/gold/v1.0__gold200.jsonl
 """
 import argparse
 import json
@@ -19,6 +20,7 @@ import pandas as pd
 
 from features.entities import default_linker
 from ingest.config import DATA_DIR, RAW_DIR
+from labeling.adjudicate import gold_hashes
 
 ANNOTATIONS = DATA_DIR / "labeling" / "annotations"
 SILVER = DATA_DIR / "labeling" / "silver" / "v1.0__silver-p1-082854e3.jsonl"
@@ -41,8 +43,16 @@ def _tickers(targets) -> set[str]:
     return {t["target"] for t in targets or [] if t.get("type") == "ticker"}
 
 
-def load_reference(name: str) -> dict[str, set[str]]:
+def load_reference(name: str, gold_file: Path | None = None) -> dict[str, set[str]]:
     ref: dict[str, set[str]] = {}
+    if name == "gold" and gold_file:
+        keep = gold_hashes()
+        with gold_file.open(encoding="utf-8") as f:
+            for line in f:
+                r = json.loads(line)
+                if r["url_hash"] in keep:
+                    ref[r["url_hash"]] = _tickers(r.get("targets"))
+        return ref
     if name == "silver":
         with SILVER.open(encoding="utf-8") as f:
             for line in f:
@@ -59,8 +69,8 @@ def load_reference(name: str) -> dict[str, set[str]]:
     return ref
 
 
-def evaluate(name: str, show_misses: int) -> dict:
-    ref = load_reference(name)
+def evaluate(name: str, show_misses: int, gold_file: Path | None = None) -> dict:
+    ref = load_reference(name, gold_file)
     if not ref:
         return {"set": name, "n_items": 0}
     texts = load_texts(set(ref))
@@ -91,8 +101,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--set", nargs="+", default=["trial", "silver", "gold"])
     ap.add_argument("--show-misses", type=int, default=0)
+    ap.add_argument("--gold-file", type=Path, help="nhãn gold sau phân xử (thay cho annotations/ khi --set gold)")
     args = ap.parse_args()
-    rows = [evaluate(s, args.show_misses) for s in args.set]
+    rows = [evaluate(s, args.show_misses, args.gold_file) for s in args.set]
     pd.set_option("display.width", 250, "display.max_colwidth", 120)
     print(pd.DataFrame(rows).round(3).to_string(index=False))
 

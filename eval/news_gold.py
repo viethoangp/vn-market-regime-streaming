@@ -22,7 +22,7 @@ Kết quả ghi thêm vào eval/news_gold.csv (trừ khi --no-log).
 
 Chạy:
     .venv/bin/python -m eval.news_gold --model-id news-v1 \\
-        --labels qwen=data/labeling/llm_gold/v1.0__silver-p1-082854e3__gold200.jsonl claude=data/labeling/annotations/claude.jsonl \\
+        --labels qwen=data/labeling/llm_gold/v1.0__silver-p1-082854e3__gold200.jsonl claude=data/labeling/second/claude.jsonl \\
         --agreement gold claude
     .venv/bin/python -m eval.news_gold --set trial --model-id news-v1 \\
         --labels qwen=data/labeling/silver/trial__silver-p1-082854e3.jsonl --agreement gold qwen --no-log   # chạy thử
@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import cohen_kappa_score, f1_score
 
+from labeling.adjudicate import gold_hashes
 from labeling.store import latest, load_listing
 from models.news.data import (article_text, clean_record, event_classes, event_groups, segment, sent_class,
                               target_text)
@@ -79,8 +80,12 @@ def read_jsonl(path: Path) -> dict[str, dict]:
 
 def load_reference(annotator: str, gold_file: Path | None, set_name: str) -> dict[str, dict]:
     recs = read_jsonl(gold_file) if gold_file else latest(annotator)
+    # Only the 200 articles of gold200_input: the annotator file may hold extra gold-pool articles.
+    keep = gold_hashes() if set_name == "gold" else None
     out = {}
     for h, r in recs.items():
+        if keep is not None and h not in keep:
+            continue
         if r.get("set") == set_name and (n := _norm(r)) is not None:
             out[h] = n
     return out
