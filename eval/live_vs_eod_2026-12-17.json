@@ -1,0 +1,90 @@
+{
+  "checked_at": "2026-12-17T09:08:04Z",
+  "run": "live",
+  "tz": "Asia/Ho_Chi_Minh",
+  "rtol_price": 1e-09,
+  "rtol_flow": 0.001,
+  "sessions": [
+    {
+      "date": "2026-12-17",
+      "final_fetched_at": "2026-12-17T15:31:04+07:00",
+      "as_of": "2026-12-17T14:45:00.001000+07:00",
+      "bars": {
+        "n_live": 101,
+        "n_eod": 101,
+        "n_common": 101,
+        "only_live": [],
+        "only_eod": [],
+        "price_exact": 101,
+        "price_mismatch": [],
+        "max_rel_price": 0.0,
+        "flow_within_tol": 101,
+        "flow_mismatch": [],
+        "max_rel_volume": 0.0,
+        "max_rel_value": 0.0,
+        "median_rel_value": 0.0,
+        "flags_mismatch": [],
+        "vnindex": {
+          "open": {
+            "live": 1657.96,
+            "eod": 1657.96
+          },
+          "high": {
+            "live": 1659.62,
+            "eod": 1659.62
+          },
+          "low": {
+            "live": 1647.36,
+            "eod": 1647.36
+          },
+          "close": {
+            "live": 1648.63,
+            "eod": 1648.63
+          },
+          "volume": {
+            "live": 562929974.0,
+            "eod": 562929974.0
+          },
+          "value": {
+            "live": 12697136418210.0,
+            "eod": 12697136418210.0
+          }
+        },
+        "ok": true
+      },
+      "features": {
+        "live_created_at": "2026-12-17T08:31:17.524114+00:00",
+        "n_features": 24,
+        "nan_mismatch": 0,
+        "max_abs_diff": 0.010000000000000009,
+        "worst_feature": "adv1",
+        "n_over_atol": 5,
+        "atol": 1e-06,
+        "ok": false
+      },
+      "forecasts": {
+        "pairs": [
+          {
+            "horizon": 5,
+            "model_id": "lgbm-h5-regime-v1-v1",
+            "live_label": "bear",
+            "offline_label": "bear",
+            "max_abs_proba_diff": 0.006609448228911408,
+            "ok": false
+          },
+          {
+            "horizon": 20,
+            "model_id": "lgbm-h20-regime-v1-v1",
+            "live_label": "high_vol",
+            "offline_label": "high_vol",
+            "max_abs_proba_diff": 0.0,
+            "ok": true
+          }
+        ],
+        "ok": false
+      },
+      "ok": false
+    }
+  ],
+  "ok": false
+}
